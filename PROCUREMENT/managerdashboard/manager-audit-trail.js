@@ -38,7 +38,7 @@ function identity(manager) {
 }
 
   function filters() {
-    return new URLSearchParams({search:state.search,role:state.role,action:state.action,period:state.period,page:String(state.page)});
+    return UniManagerPeriod.add(new URLSearchParams({search:state.search,role:state.role,action:state.action,period:state.period,page:String(state.page)}));
   }
   function timestamp(value) {
     if (!value) return "—";
@@ -51,7 +51,7 @@ function identity(manager) {
     const body = $("auditRows");body.replaceChildren();
     if (!entries.length) {
       const row = create("tr"), cell = create("td","audit-empty","No recorded activities match these filters. New events appear after audit hooks are installed and a PR/PO action occurs.");
-      cell.colSpan = 7;row.append(cell);body.append(row);return;
+      cell.colSpan = 6;row.append(cell);body.append(row);return;
     }
     entries.forEach(entry => {
       const row = create("tr");
@@ -62,7 +62,7 @@ function identity(manager) {
       const cell = create("td"),action = String(entry.action || "").toLowerCase();
       cell.append(create("span",`action-pill ${action}`,action ? action.charAt(0).toUpperCase()+action.slice(1):"—"));row.append(cell);
       row.append(create("td","",entry.description || entry.reference || "—"));
-      row.append(create("td","",entry.ip_address || "Not recorded"));
+      
       body.append(row);
     });
   }
@@ -90,6 +90,11 @@ function identity(manager) {
       if (!response.ok || !data.success) throw new Error(data.message||`HTTP ${response.status}`);
       if(current !== loadId) return;
       identity(data.manager||{});
+      const actionSelect = $("actionFilter");
+      const actionValues = Array.from(new Set(["submitted", "approved", "rejected", ...(Array.isArray(data.available_actions) ? data.available_actions : []), ...(state.action !== "all" ? [state.action] : [])])).filter(v => typeof v === "string" && v && v !== "all");
+      actionSelect.replaceChildren(new Option("All actions", "all"));
+      for (const value of actionValues) actionSelect.add(new Option(value.replace(/\b\w/g, c => c.toUpperCase()), value));
+      actionSelect.value = state.action;
       const info = data.summary||{};
       for(const [id,key] of [["totalActivities","total_activities"],["thisWeek","this_week"],["todayCount","today"],["pendingActions","pending_actions"]]){
         $(id).textContent=num(info[key]);
@@ -124,14 +129,22 @@ function identity(manager) {
     $("roleFilter").value="all";$("actionFilter").value="all";$("periodFilter").value="all";
     showMenu(false);load();
   });
-  $("exportCsv").addEventListener("click",()=>{
-    const params=filters();params.set("export","csv");
-    window.location.assign(`${API}?${params.toString()}`);
-  });
-  $("exportPdf").addEventListener("click",()=>{
-    toast("Print / Save as PDF exports the currently visible filtered page.");
-    window.print();
-  });
+  let previewBusy=false;
+  async function previewAudit(kind) {
+    if(previewBusy)return;
+    previewBusy=true;$("exportCsv").disabled=true;$("exportPdf").disabled=true;
+    try {
+      const params=filters();params.set("export","preview");params.delete("page");
+      const res=await fetch(`${API}?${params.toString()}`,{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
+      const data=await res.json();if(!res.ok||!data.success)throw new Error(data.message||"Unable to load audit report.");
+      const datePeriod=params.get("date_from")&&params.get("date_to")?params.get("date_from")+" to "+params.get("date_to"):"All dates";
+      const rows=[["UNIPROCUR AUDIT TRAIL"],["Date range",datePeriod],["Relative period",params.get("period")||"all"],["Role",params.get("role")||"all"],["Action",params.get("action")||"all"],["Search",params.get("search")||"All records"],["Matching activities",Number(data.count)||0],[],["Timestamp (Asia/Manila)","User","Role","Module","Action","Reference","Description"],...(data.entries||[]).map(e=>[e.timestamp,e.user_name,e.role,e.module,e.action,e.reference,e.description])];
+      UniReportPreview.open({title:"Manager Audit Trail Report",preparedBy:data.manager?.full_name,rows,kind,filename:"uniprocur-audit-trail"});
+    }catch(e){toast(e.message||"Unable to preview audit report.");}
+    finally{previewBusy=false;$("exportCsv").disabled=false;$("exportPdf").disabled=false;}
+  }
+  $("exportCsv").addEventListener("click",()=>previewAudit("xlsx"));
+  $("exportPdf").addEventListener("click",()=>previewAudit("pdf"));
   $("notificationButton").addEventListener("click",()=>toast("Manager notifications are not connected yet."));
   $("signOutButton").addEventListener("click",()=>toast("Sign-out is managed by HR login."));
   document.querySelectorAll("[data-soon]").forEach(b=>b.addEventListener("click",()=>toast(`${b.dataset.soon} is not connected yet.`)));

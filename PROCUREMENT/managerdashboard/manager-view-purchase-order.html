@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="manager-view-purchase-order.css?v=2">
-  <script src="manager-view-purchase-order.js?v=4" defer></script>
+  <script src="manager-view-purchase-order.js?v=phase7a-1" defer></script>
   <!-- Reuse existing Buyer notification panel styling; Manager events use a separate authenticated endpoint. -->
   <link rel="stylesheet" href="../buyerdashboard/buyer-header-notifications.css?v=20261113po1">
   <script src="manager-header-notifications.js?v=20261113po1" defer></script>
@@ -135,6 +135,9 @@
     <form method="dialog" id="confirmForm">
       <div class="dialog-head"><h2 id="decisionHeading">Confirm decision</h2><button type="button" id="dialogClose" aria-label="Close dialog" class="dialog-x">×</button></div>
       <p id="decisionMessage"></p>
+      <label id="auditPoReasonWrap" hidden style="display:none;margin:12px 0;text-align:left">Rejection reason
+        <textarea id="auditPoReason" rows="3" maxlength="400" placeholder="Explain why this PO is rejected" style="display:block;width:100%;box-sizing:border-box;padding:10px;border:1px solid #bbb;border-radius:6px;margin-top:6px;font:inherit;resize:vertical"></textarea>
+      </label>
       <p class="warning-text">This decision updates the Purchase Order in MySQL and cannot be changed from this screen.</p>
       <label class="confirm-check"><input id="decisionCheck" type="checkbox"> I have reviewed this Purchase Order.</label>
       <div class="dialog-actions"><button type="button" id="cancelDecision" class="dialog-cancel">Cancel</button><button id="confirmDecision" class="dialog-submit" type="submit" disabled>Confirm</button></div>

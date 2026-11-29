@@ -14,6 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 try {
     $manager = requireActiveManager($conn);
+    require_once __DIR__ . '/manager-period-filter.php';
+    try { $datePeriod = uniManagerPeriod(); } catch (InvalidArgumentException $e) { managerSendJson(422, ['success'=>false,'message'=>$e->getMessage()]); }
     $search = trim((string) ($_GET['search'] ?? ''));
     $role = strtolower(trim((string) ($_GET['role'] ?? 'all')));
     $action = strtolower(trim((string) ($_GET['action'] ?? 'all')));
@@ -22,7 +24,7 @@ try {
     $export = isset($_GET['export']) && $_GET['export'] === 'csv';
 
     if (strlen($search) > 120 || !in_array($role, ['all', 'buyer', 'manager'], true)
-        || !in_array($action, ['all', 'submitted', 'approved', 'rejected'], true)
+        || strlen($action) > 40 || $action === '' || preg_match('/[\x00-\x1F\x7F]/', $action)
         || !in_array($period, ['all', 'today', 'week'], true)
         || !is_string($pageInput) || !preg_match('/\A\d{1,7}\z/', $pageInput)) {
         managerSendJson(422, ['success' => false, 'message' => 'Invalid Audit Trail filters.']);
@@ -59,6 +61,10 @@ try {
         $term = '%' . $search . '%';
         for ($n = 0; $n < 6; $n++) { $params[] = $term; $types .= 's'; }
     }
+    if ($datePeriod) {
+        $conditions[] = 'l.event_time >= ? AND l.event_time < ?';
+        $params[] = $datePeriod['start']; $params[] = $datePeriod['end']; $types .= 'ss';
+    }
     $where = $conditions ? (' WHERE ' . implode(' AND ', $conditions)) : '';
 
     $summaryResult = $conn->prepare(
@@ -90,9 +96,21 @@ try {
     $select = 'SELECT l.id, DATE_FORMAT(l.event_time, \'%Y-%m-%d %H:%i:%s\') AS timestamp,
                       l.actor_name AS user_name, l.actor_role AS role, l.module_name AS module,
                       l.action_name AS action, l.reference_number AS reference,
-                      l.description, l.ip_address
+                      l.description
                FROM procurement_audit_logs l' . $where . ' ORDER BY l.event_time DESC, l.id DESC';
 
+    if (isset($_GET['export']) && $_GET['export'] === 'preview') {
+        if ($filteredTotal > 5000) managerSendJson(422, ['success'=>false,'message'=>'More than 5,000 audit events match. Narrow the date range or other filters before exporting.']);
+        $limit = 5001;
+        $stmt = $conn->prepare($select . ' LIMIT ?');
+        $previewParams = [...$params, $limit];
+        $stmt->bind_param($types . 'i', ...$previewParams);
+        $stmt->execute();
+        $entries = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        if (count($entries) > 5000) managerSendJson(422, ['success'=>false,'message'=>'Too many matching activities. Narrow the filters.']);
+        managerSendJson(200, ['success'=>true,'manager'=>['full_name'=>$manager['full_name']], 'count'=>count($entries),'entries'=>$entries]);
+    }
     if ($export) {
         // Entire matching export capped to reduce unbounded memory / server load.
         $limit = 5000;
@@ -106,10 +124,10 @@ try {
         header('Content-Disposition: attachment; filename="uniprocur_manager_audit_trail.csv"');
         echo "\xEF\xBB\xBF";
         $output = fopen('php://output', 'wb');
-        fputcsv($output, ['Timestamp', 'User', 'Role', 'Module', 'Action', 'Reference', 'Description', 'IP Address']);
+        fputcsv($output, ['Timestamp', 'User', 'Role', 'Module', 'Action', 'Reference', 'Description']);
         foreach ($entries as $row) {
             $cells = [$row['timestamp'], $row['user_name'], $row['role'], $row['module'],
-                $row['action'], $row['reference'], $row['description'], $row['ip_address']];
+                $row['action'], $row['reference'], $row['description']];
             foreach ($cells as &$cell) {
                 $cell = (string) ($cell ?? '');
                 // Prevent formula injection in Excel / spreadsheet programs.
@@ -122,6 +140,9 @@ try {
         exit;
     }
 
+    $availableActions = [];
+    $actionRows = $conn->query("SELECT DISTINCT LOWER(TRIM(action_name)) AS action_key FROM procurement_audit_logs WHERE TRIM(action_name) <> '' ORDER BY action_key");
+    while ($actionRow = $actionRows->fetch_assoc()) $availableActions[] = (string)$actionRow['action_key'];
     $pages = max(1, (int) ceil($filteredTotal / $pageSize));
     $page = min($page, $pages);
     $offset = ($page - 1) * $pageSize;
@@ -142,6 +163,7 @@ try {
             'pending_actions' => $pendingActions,
         ],
         'entries' => $entries,
+        'available_actions' => $availableActions,
         'count' => $filteredTotal,
         'page' => $page,
         'pages' => $pages,

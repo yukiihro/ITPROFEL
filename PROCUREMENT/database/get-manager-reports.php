@@ -15,6 +15,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 try {
     $manager = requireActiveManager($conn);
+    require_once __DIR__ . '/manager-period-filter.php';
+    try { $datePeriod = uniManagerPeriod(); } catch (InvalidArgumentException $e) { managerSendJson(422, ['success'=>false,'message'=>$e->getMessage()]); }
     $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
     $thisYear = (int) $now->format('Y');
     $thisMonth = (int) $now->format('n');
@@ -35,6 +37,12 @@ try {
     $start = sprintf('%04d-%02d-01', $year, $startMonth);
     $end = $endMonth > 12 ? sprintf('%04d-01-01', $year + 1) : sprintf('%04d-%02d-01', $year, $endMonth);
 
+    if ($datePeriod) {
+        if (!uniManagerSingleYear($datePeriod)) managerSendJson(422, ['success'=>false,'message'=>'Report dates must be within one calendar year.']);
+        $year = $datePeriod['year']; $quarter = 0;
+        $start = $datePeriod['start']; $end = $datePeriod['end'];
+        $startMonth = $datePeriod['start_month']; $endMonth = $datePeriod['last_month'] + 1;
+    }
     $approvedStatuses = "('approved','issued','partial','received','closed')";
     $allPOStatuses = "('pending_approval','approved','rejected','issued','partial','received','closed')";
     $poDate = 'COALESCE(po.order_date, DATE(po.created_at))';
@@ -166,7 +174,7 @@ try {
 
     // Count elapsed months in the requested period. Current year's future months
     // are not included in average. Historical years use the full requested period.
-    $elapsedMonths = $quarter ? 3 : 12;
+    $elapsedMonths = $datePeriod ? $endMonth - $startMonth : ($quarter ? 3 : 12);
     if ($year > $thisYear || ($year === $thisYear && $startMonth > $thisMonth)) {
         $elapsedMonths = 0;
     } elseif ($year === $thisYear) {

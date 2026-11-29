@@ -38,6 +38,10 @@ try {
         managerSendJson(422, ['success' => false, 'message' => 'Choose Approve or Reject.']);
     }
 
+    $auditRemarks = trim((string)($input['remarks'] ?? ''));
+    if ($decision === 'reject' && ($auditRemarks === '' || strlen($auditRemarks) > 400 || !preg_match('//u', $auditRemarks))) {
+        managerSendJson(422, ['success' => false, 'message' => 'Enter a rejection reason (maximum 400 UTF-8 bytes).']);
+    }
     $managerId = (int) $manager['id'];
     $conn->begin_transaction();
     $started = true;
@@ -105,6 +109,9 @@ try {
     $notify->close();
     // Only linked Inventory requests are synced; standalone POs remain local.
     $inventoryQueueId = $newStatus === 'approved' ? uniInventoryQueuePo($conn,$poId,$number) : 0;
+    require_once __DIR__ . '/procurement-audit-decision.php';
+    procurementAuditLog($conn, $manager, 'Purchase Order', ucfirst($newStatus), $number,
+        uniAuditDecisionDescription('Purchase Order', $number, $newStatus, $decision === 'reject' ? $auditRemarks : ''));
     $conn->commit();
     $started = false;
     $inventorySynced = false;

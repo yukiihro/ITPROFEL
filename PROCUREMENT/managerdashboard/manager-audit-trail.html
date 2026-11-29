@@ -9,14 +9,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="manager-purchase-requests.css?v=1">
-  <link rel="stylesheet" href="manager-audit-trail.css?v=1">
+  <link rel="stylesheet" href="manager-audit-trail.css?v=phase6-1">
   <!-- Keep the shared Manager sidebar LAST for consistent size and alignment. -->
   <link rel="stylesheet" href="../assets/uniprocur-manager-sidebar.css?v=1">
 
 <!-- Shared Manager Header: Purchase Request design -->
 <link rel="stylesheet" href="manager-header.css?v=1">
 
-  <script src="manager-audit-trail.js?v=4" defer></script>
+  <script src="manager-period-filter.js?v=phase5b-1" defer></script>
+  <script src="../assets/uniprocur-report-preview.js?v=phase6-1" defer></script>
+  <script src="manager-audit-trail.js?v=phase7a-1" defer></script>
   <!-- Reuse existing Buyer notification panel styling; Manager events use a separate authenticated endpoint. -->
   <link rel="stylesheet" href="../buyerdashboard/buyer-header-notifications.css?v=20261113po1">
   <script src="manager-header-notifications.js?v=20261113po1" defer></script>
@@ -109,13 +111,13 @@
         <section class="audit-panel" aria-label="Audit log table">
           <div class="audit-table-scroll">
             <table class="audit-table">
-              <thead><tr><th>Timestamp</th><th>User</th><th>Role</th><th>Module</th><th>Action</th><th>Description</th><th>IP Address</th></tr></thead>
-              <tbody id="auditRows"><tr><td colspan="7" class="audit-empty">Loading recorded activities…</td></tr></tbody>
+              <thead><tr><th>Timestamp</th><th>User</th><th>Role</th><th>Module</th><th>Action</th><th>Description</th></tr></thead>
+              <tbody id="auditRows"><tr><td colspan="6" class="audit-empty">Loading recorded activities…</td></tr></tbody>
             </table>
           </div>
           <div class="audit-table-footer"><span id="resultSummary" aria-live="polite">Loading activities…</span><nav id="auditPagination" class="audit-pagination" aria-label="Audit log pages"></nav></div>
         </section>
-        <p id="auditHistoryNote" class="audit-history-note">Only actual activities recorded after audit logging is installed appear here. Prior transactions cannot be reconstructed as verified IP-based audit events.</p>
+        <p id="auditHistoryNote" class="audit-history-note">Only actual activities recorded after audit logging is installed appear here. Prior transactions cannot be reconstructed as verified audit events.</p>
       </div>
     </main>
   </div>

@@ -75,6 +75,9 @@ try {
         ]);
     }
 
+    require_once __DIR__ . '/manager-period-filter.php';
+    try { $datePeriod = uniManagerPeriod(); } catch (InvalidArgumentException $e) { sendJson(422, ['success'=>false,'message'=>$e->getMessage()]); }
+    $dateWhere = uniManagerPeriodSql($datePeriod, "pr.created_at");
     // Draft requests are not part of the Manager approval queue.
     // Only submitted, approved, and rejected requests are listed here.
     $sql = "
@@ -136,6 +139,7 @@ try {
             ON pi.pr_id = pr.id
         WHERE LOWER(pr.status) IN ('submitted', 'approved', 'rejected')
           AND NOT EXISTS (SELECT 1 FROM procurement_audit_logs AS deleted_pr WHERE deleted_pr.reference_number = (pr.pr_number COLLATE utf8mb4_unicode_ci) AND deleted_pr.action_name = 'PR Archived')
+        {$dateWhere}
         GROUP BY
             pr.id,
             pr.pr_number,

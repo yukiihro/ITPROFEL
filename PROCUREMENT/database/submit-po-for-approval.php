@@ -39,7 +39,7 @@ try {
     // Keep consistent with current buyer APIs. Fallback works only in the local demo.
     if (!empty($_SESSION['user_id'])) {
         $userId = (int)$_SESSION['user_id'];
-        $stmt = $conn->prepare('SELECT id, role, is_active FROM users WHERE id = ? LIMIT 1');
+        $stmt = $conn->prepare('SELECT id, full_name, role, is_active FROM users WHERE id = ? LIMIT 1');
         $stmt->bind_param('i', $userId);
     } else {
         $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
@@ -49,7 +49,7 @@ try {
             poSubmitReply(401, ['success' => false, 'message' => 'Buyer login required.']);
         }
         $email = (require __DIR__ . '/buyer-demo-email.php');
-        $stmt = $conn->prepare('SELECT id, role, is_active FROM users WHERE email = ? LIMIT 1');
+        $stmt = $conn->prepare('SELECT id, full_name, role, is_active FROM users WHERE email = ? LIMIT 1');
         $stmt->bind_param('s', $email);
     }
     $stmt->execute();
@@ -137,6 +137,8 @@ try {
     $notify->bind_param('isi',$poId,$poNumber,$buyerId);
     $notify->execute();
     $notify->close();
+    require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $buyer, 'Purchase Order', 'Submitted', $poNumber, "Purchase Order {$poNumber} submitted for Manager approval.");
     $conn->commit();
     $transactionStarted = false;
 

@@ -177,7 +177,7 @@ function updateManagerIdentity(manager) {
     rowsElement.innerHTML = '<tr><td colspan="6" class="table-message">Loading Purchase Requests...</td></tr>';
 
     try {
-      const response = await fetch("../database/get-manager-purchase-requests.php", {
+      const response = await fetch(UniManagerPeriod.api("../database/get-manager-purchase-requests.php"), {
         method: "GET",
         credentials: "same-origin",
         headers: { "Accept": "application/json" }

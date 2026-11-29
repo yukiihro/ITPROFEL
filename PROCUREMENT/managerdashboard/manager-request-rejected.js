@@ -167,6 +167,7 @@
       setText('rejection-decision-by', `Decision by ${managerName} · Manager`);
 
       renderItems(Array.isArray(result.items) ? result.items : []);
+      window.UniProcurPRAttachments.render(result.attachments);
       renderHistory(request, managerName);
 
       loadingState.hidden = true;

@@ -13,8 +13,18 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 try {
     $manager = requireActiveManager($conn);
+    require_once __DIR__ . '/manager-period-filter.php';
+    try { $datePeriod = uniManagerPeriod(); } catch (InvalidArgumentException $e) { managerSendJson(422, ['success'=>false,'message'=>$e->getMessage()]); }
     $currentYear = (int) date('Y');
     $currentMonth = (int) date('n');
+    if ($datePeriod) {
+        if (!uniManagerSingleYear($datePeriod)) managerSendJson(422, ['success'=>false,'message'=>'Dashboard dates must be within one calendar year.']);
+        $currentYear = $datePeriod['year'];
+    }
+    $prDateWhere = uniManagerPeriodSql($datePeriod, 'created_at');
+    $poCountDateWhere = uniManagerPeriodSql($datePeriod, 'COALESCE(order_date, DATE(created_at))');
+    $poDateWhere = uniManagerPeriodSql($datePeriod, 'COALESCE(po.order_date, DATE(po.created_at))');
+    $invoiceDateWhere = uniManagerPeriodSql($datePeriod, 'a.first_eligible_invoice_at');
 
     $supplierCountResult = $conn->query('SELECT COUNT(*) AS total FROM suppliers');
     $totalSuppliers = (int) $supplierCountResult->fetch_assoc()['total'];
@@ -25,7 +35,7 @@ try {
                 COALESCE(SUM(CASE WHEN YEAR(created_at) = YEAR(CURDATE())
                     AND MONTH(created_at) = MONTH(CURDATE()) THEN 1 ELSE 0 END), 0) AS this_month
          FROM purchase_requisitions
-         WHERE LOWER(status) IN ('submitted','pending','approved','rejected')
+         WHERE LOWER(status) IN ('submitted','pending','approved','rejected') {$prDateWhere}
            AND NOT EXISTS (SELECT 1 FROM procurement_audit_logs AS deleted_pr WHERE deleted_pr.reference_number = (purchase_requisitions.pr_number COLLATE utf8mb4_unicode_ci) AND deleted_pr.action_name = 'PR Archived')"
     )->fetch_assoc();
 
@@ -33,7 +43,7 @@ try {
         "SELECT COUNT(*) AS total,
                 COALESCE(SUM(CASE WHEN LOWER(status) = 'pending_approval' THEN 1 ELSE 0 END),0) AS awaiting_approval
          FROM purchase_orders
-         WHERE LOWER(status) IN ('pending_approval','approved','rejected','issued','partial','received','closed')"
+         WHERE LOWER(status) IN ('pending_approval','approved','rejected','issued','partial','received','closed') {$poCountDateWhere}"
     )->fetch_assoc();
 
     // Successful purchases: one distinct PO with at least one CURRENT invoice
@@ -54,7 +64,7 @@ try {
               AND LOWER(po.status) NOT IN ('cancelled','canceled')
             GROUP BY po.id
          ) AS a
-         WHERE YEAR(a.first_eligible_invoice_at) = ?
+         WHERE YEAR(a.first_eligible_invoice_at) = ? {$invoiceDateWhere}
          GROUP BY MONTH(a.first_eligible_invoice_at)"
     );
     if (!$stmt) throw new RuntimeException('Monthly successful purchase query preparation failed.');
@@ -72,7 +82,7 @@ try {
                 DATE_FORMAT(created_at, '%Y-%m-%d') AS created_date,
                 DATE_FORMAT(needed_by, '%Y-%m-%d') AS required_date
          FROM purchase_requisitions
-         WHERE LOWER(status) IN ('submitted','pending','approved','rejected')
+         WHERE LOWER(status) IN ('submitted','pending','approved','rejected') {$prDateWhere}
            AND NOT EXISTS (SELECT 1 FROM procurement_audit_logs AS deleted_pr WHERE deleted_pr.reference_number = (purchase_requisitions.pr_number COLLATE utf8mb4_unicode_ci) AND deleted_pr.action_name = 'PR Archived')
          ORDER BY created_at DESC, id DESC LIMIT 5"
     );
@@ -86,7 +96,7 @@ try {
                 po.total_amount, s.name AS supplier_name
          FROM purchase_orders AS po
          INNER JOIN suppliers AS s ON s.id = po.supplier_id
-         WHERE LOWER(po.status) IN ('pending_approval','approved','rejected','issued','partial','received','closed')
+         WHERE LOWER(po.status) IN ('pending_approval','approved','rejected','issued','partial','received','closed') {$poDateWhere}
          ORDER BY po.created_at DESC, po.id DESC LIMIT 2"
     );
     $recentPos = $poQuery->fetch_all(MYSQLI_ASSOC);
@@ -127,7 +137,7 @@ try {
         ],
         'summary' => [
             'suppliers' => $totalSuppliers,
-            'requests_this_month' => (int) $prCounts['this_month'],
+            'requests_this_month' => (int) ($datePeriod ? $prCounts['total'] : $prCounts['this_month']),
             'pending_prs' => (int) $prCounts['pending'],
             'purchase_orders' => (int) $poCounts['total'],
             'pending_pos' => (int) $poCounts['awaiting_approval'],
@@ -135,8 +145,8 @@ try {
         'monthly' => [
             'year' => $currentYear,
             'values' => $months,
-            'current_month_count' => $monthValue,
-            'change_from_previous_month_pct' => $changePercent,
+            'current_month_count' => $datePeriod ? array_sum($months) : $monthValue,
+            'change_from_previous_month_pct' => $datePeriod ? null : $changePercent,
             'basis' => 'Distinct POs with approved/posted/paid/completed invoices; uses earliest eligible invoice creation date',
         ],
         'recent_prs' => $recentPrs,

@@ -91,6 +91,8 @@ try {
     $stmt=$conn->prepare('INSERT INTO procurement_finance_invoice_events
         (handoff_id,invoice_id,request_version,event_kind,actor_ref,note) VALUES (?,?,1,?,?,?)');
     $stmt->bind_param('iisss',$id,$invoiceId,$event,$actor,$note);$stmt->execute();$stmt->close();
+    require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $buyer, 'Invoice', 'Queued for Finance', $number, "Invoice {$number} queued for Finance review; not a confirmed ledger posting or payment.");
     $conn->commit();$inTransaction=false;
     buyerPoJson(200,['success'=>true,'request_ref'=>$ref,'handoff_status'=>'pending',
         'queued_locally'=>true,'finance_posted'=>false,

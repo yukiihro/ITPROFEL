@@ -224,7 +224,7 @@
     setText('manager-avatar', managerName.charAt(0).toUpperCase());
 
     renderItems(items);
-    renderAttachments(attachments);
+    window.UniProcurPRAttachments.render(attachments);
     renderTimeline(request);
 
     const canDecide = status === 'pending';

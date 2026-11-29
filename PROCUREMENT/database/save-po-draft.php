@@ -102,8 +102,7 @@ try {
         $userId = (int) $_SESSION['user_id'];
 
         $stmt = $conn->prepare(
-            'SELECT id, role, is_active
-             FROM users
+            'SELECT id, full_name, role, is_active FROM users
              WHERE id = ?
              LIMIT 1'
         );
@@ -116,8 +115,7 @@ try {
         $email = (require __DIR__ . '/buyer-demo-email.php');
 
         $stmt = $conn->prepare(
-            'SELECT id, role, is_active
-             FROM users
+            'SELECT id, full_name, role, is_active FROM users
              WHERE email = ?
              LIMIT 1'
         );
@@ -491,6 +489,8 @@ try {
     // 10. SAVE TRANSACTION
     // ========================================
 
+    require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $buyer, 'Purchase Order', 'Created', $poNumber, "Purchase Order {$poNumber} draft created.");
     $conn->commit();
     $started = false;
 

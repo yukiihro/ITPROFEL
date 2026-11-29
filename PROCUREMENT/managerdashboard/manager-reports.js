@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return el;
   };
   const currentYear = new Date().getFullYear();
-  const state = {year: currentYear, quarter: 0, data: null, loading: false};
+  const state = {year: UniManagerPeriod.active ? Number(UniManagerPeriod.from.slice(0,4)) : currentYear, quarter: 0, data: null, loading: false};
   let toastTimer;
   let pendingRequest = 0;
 
@@ -61,7 +61,7 @@ function identity(manager) {
     const grid = $("barGrid");
     grid.replaceChildren();
     months.forEach((month, i) => {
-      const selected = quarter===0 || Math.floor(i/3)+1===quarter;
+      const selected = UniManagerPeriod.active ? (i+1 >= Number(UniManagerPeriod.from.slice(5,7)) && i+1 <= Number(UniManagerPeriod.to.slice(5,7))) : (quarter===0 || Math.floor(i/3)+1===quarter);
       const group = make("div", "month-group"+(selected ? "" : " out-of-period"));
       const area = make("div", "bar-area");
       const bar = make("div", "month-bar");
@@ -76,7 +76,7 @@ function identity(manager) {
     $("monthlyYear").textContent = String(year);
     const nonzero = amount.some(v => v > 0);
     $("spendBasis").textContent = nonzero
-      ? "Monthly values are approved PO commitments, not verified Finance-posted spending. Months outside the selected quarter are zeroed."
+      ? "Monthly values are approved PO commitments, not verified Finance-posted spending. Dates outside the selected period are excluded."
       : "No approved Purchase Orders for this period. The chart uses actual zero values, not Figma sample numbers.";
   }
   function renderSuppliers(suppliers) {
@@ -147,6 +147,7 @@ function identity(manager) {
     renderPie("categoryPie","categoryLegend",head,"No categorized approved PO items for this period.");
   }
   function describePeriod(year, quarter) {
+    if (UniManagerPeriod.active) return UniManagerPeriod.description();
     const p=["Full year","Jan–Mar","Apr–Jun","Jul–Sep","Oct–Dec"][quarter];
     return `${year} · ${p}`;
   }
@@ -183,7 +184,7 @@ function identity(manager) {
     $("filterButton").disabled=true;
     state.loading=true;
     try {
-      const query=new URLSearchParams({year:state.year,quarter:state.quarter});
+      const query=UniManagerPeriod.add(new URLSearchParams({year:state.year,quarter:state.quarter}));
       const response=await fetch(`${PHP}?${query.toString()}`,{method:"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
       let data;
       try{data=await response.json();}catch{throw new Error(`Invalid API response (HTTP ${response.status}).`);}
@@ -217,16 +218,8 @@ function identity(manager) {
   $("notificationButton").addEventListener("click",()=>toast("Manager notifications are not connected yet."));
   $("signOutButton").addEventListener("click",()=>toast("Sign-out is managed by HR; no Procurement logout action is configured."));
   document.querySelectorAll("[data-soon]").forEach(b=>b.addEventListener("click",()=>toast(`${b.dataset.soon} is not connected yet.`)));
-  $("exportPdf").addEventListener("click",()=>{
-    if(!state.data){toast("Load the report before exporting.");return;}
-    window.print();
-  });
-  function csvCell(value) {
-    let s=String(value??"");
-    if(/^[\s]*[=+@\-\t\r]/.test(s))s="'"+s; // Excel formula injection mitigation.
-    return `"${s.replace(/"/g,'""')}"`;
-  }
-  $("exportExcel").addEventListener("click",()=>{
+  function previewReport(kind) {
+    if(state.loading){toast("Wait until the selected report has loaded.");return;}
     const d=state.data;
     if(!d){toast("Load the report before exporting.");return;}
     const rows=[
@@ -247,11 +240,9 @@ function identity(manager) {
       [],["SPEND BY CATEGORY","APPROVED PO LINE AMOUNT (PHP)"],
       ...(d.spend_by_category||[]).map(c=>[c.name,c.amount]),
     ];
-    const csv="\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n");
-    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-    const link=make("a");link.href=url;link.download=`uniprocur-manager-reports-${state.year}-q${state.quarter}.csv`;
-    document.body.append(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-  });
+    UniReportPreview.open({title:"Manager Procurement Report",preparedBy:d.manager?.full_name,rows,kind,filename:"uniprocur-manager-report-"+state.year});
+  }
+  $("exportPdf").addEventListener("click",()=>previewReport("pdf"));
+  $("exportExcel").addEventListener("click",()=>previewReport("xlsx"));
   load();
 });

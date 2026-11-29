@@ -11,3 +11,7 @@
 .uni-buyer-approval-info .uni-approval-note,.uni-buyer-approval-info .uni-approval-message{font-size:11px;line-height:1.5;color:#666;margin:4px 0 0}
 #poSheet .uni-buyer-approval-info{margin:18px 0}
 @media print{.uni-buyer-approval-info .uni-approval-refresh{display:none}}
+
+/* Compact decision details inside Order Tracking; no separate approval card. */
+#poSheet .uni-po-decision-detail { margin: 12px 0 4px; color: #333; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+#poSheet .uni-po-decision-detail[hidden] { display: none !important; }

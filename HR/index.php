@@ -110,7 +110,7 @@ if (strcasecmp($dept, 'HR') !== 0) {
                     <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></span>
                     User Permission</a>
                 <a href="#" class="nav-item" data-page="accountManagement">
-                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.828-.828A5 5 0 1 0 14.414 8.586l-.828.828a2 2 0 0 0-.586 1.414V11a1 1 0 0 1-1 1h-1a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1H6a2 2 0 0 0-1.414.586Z"/><circle cx="16.5" cy="7.5" r="1"/></svg></span>
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2 11.4 11.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg></span>
                     Account Management</a>
 
                 <span class="nav-section">Finance &amp; Benefits</span>
@@ -225,6 +225,6 @@ if (strcasecmp($dept, 'HR') !== 0) {
 
     <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
 
-        <script src="functions.js?v=20261121period1" defer></script>
+        <script src="functions.js?v=20261121partialpay1" defer></script>
 </body>
 </html>

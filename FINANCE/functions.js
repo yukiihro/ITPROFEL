@@ -90,50 +90,86 @@ document.addEventListener('DOMContentLoaded', () => {
         return 'Unpaid';
     };
 
-    const payableStatus = (rec) => {
-        if (/^paid$/i.test(String(rec?.status || '').trim())) return 'Paid';
+    // Sales is the source of truth for collections. Finance mirrors these two
+    // figures onto each receivable; the fallbacks keep older cached rows sane.
+    const receivableAmountPaid = (rec) => {
+        const paid = Number(rec?.amountPaid);
+        return Number.isFinite(paid) ? Math.max(0, paid) : 0;
+    };
 
+    const receivableRemaining = (rec) => {
+        const remaining = Number(rec?.remainingBalance);
+        if (Number.isFinite(remaining)) return Math.max(0, remaining);
+        return Math.max(0, Number(rec?.amount || 0) - receivableAmountPaid(rec));
+    };
+
+    // Production costing, payroll and ordinary Procurement entries can share
+    // an invoice/PO reference, but they are not payments. Only real AP payment
+    // rows settle a payable.
+    const isApPaymentDescription = (description) =>
+        /^(accounts payable|supplier pay|ap settlement\b)/i.test(String(description || '').trim());
+
+    const apPaymentMatches = (payment, rec, invoiceRef, vendorRef) => {
+        const reference = String(payment.reference || '').trim().toLowerCase();
+        const description = String(payment.description || '').trim();
+        if (!isApPaymentDescription(description)) return false;
+        const lowerDescription = description.toLowerCase();
+        const matchesPaymentId = rec?.paymentId && String(rec.paymentId) === String(payment.id);
+        const matchesInvoice = invoiceRef && reference === invoiceRef;
+        const matchesVendor = vendorRef && lowerDescription.includes(vendorRef)
+            && Number(payment.amount || 0) === Number(rec?.amount || 0);
+        return matchesPaymentId || matchesInvoice || matchesVendor;
+    };
+
+    // Finance mirrors the invoice progress onto each payable. Local transaction
+    // rows are also counted so the progress updates immediately after saving.
+    // Payment rows are only a fallback for older AP rows settled outside the
+    // Financial Transactions form; counting both would double the same payment.
+    const payableAmountPaid = (rec) => {
         const invoiceRef = String(rec?.invoice || '').trim().toLowerCase();
         const vendorRef = String(rec?.vendor || '').trim().toLowerCase();
-        const paymentRows = [
-            ...(store.transactions || []).map(t => ({
-                id: t.id,
-                reference: t.reference,
-                amount: t.amount,
-                status: t.status,
-                description: t.description
-            })),
-            ...(store.payments || []).map(p => ({
-                id: p.id,
-                reference: p.reference,
-                amount: p.amount,
-                status: p.status,
-                description: p.description
-            }))
-        ];
-        // Production costing, payroll and ordinary Procurement entries can
-        // share the invoice/PO reference, but they are not payments. Only
-        // AP payment rows settle a payable; otherwise the page and the
-        // server would disagree about which bills are still owed.
-        const isApPayment = (description) =>
-            /^(accounts payable|supplier pay|ap settlement\b)/i.test(String(description || '').trim());
-        const paidAmount = paymentRows
-            .filter(payment => {
-                const reference = String(payment.reference || '').trim().toLowerCase();
-                const description = String(payment.description || '').trim().toLowerCase();
-                if (!isApPayment(description)) return false;
-                const matchesPaymentId = rec?.paymentId && String(rec.paymentId) === String(payment.id);
-                const matchesInvoice = invoiceRef && reference === invoiceRef;
-                const matchesVendor = vendorRef && description.includes(vendorRef)
-                    && Number(payment.amount || 0) === Number(rec?.amount || 0);
-                return (matchesPaymentId || matchesInvoice || matchesVendor)
-                    && /completed|paid|approved/i.test(String(payment.status || ''));
-            })
+        const sumPaid = (rows) => rows
+            .filter(payment => apPaymentMatches(payment, rec, invoiceRef, vendorRef)
+                && /completed|paid|approved/i.test(String(payment.status || '')))
             .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
 
-        if (paidAmount >= Number(rec?.amount || 0) && Number(rec?.amount || 0) > 0) return 'Paid';
+        const fromTransactions = sumPaid((store.transactions || []).map(t => ({
+            id: t.id, reference: t.reference, amount: t.amount,
+            status: t.status, description: t.description
+        })));
+        const mirrored = Number(rec?.amountPaid);
+        if (Number.isFinite(mirrored) && mirrored > 0) return Math.max(mirrored, fromTransactions);
+        if (fromTransactions > 0) return fromTransactions;
+        return sumPaid((store.payments || []).map(p => ({
+            id: p.id, reference: p.reference, amount: p.amount,
+            status: p.status, description: p.description
+        })));
+    };
+
+    const payableRemaining = (rec) =>
+        Math.max(0, Number(rec?.amount || 0) - payableAmountPaid(rec));
+
+    const payableStatus = (rec) => {
+        if (/^paid$/i.test(String(rec?.status || '').trim())) return 'Paid';
+        const total = Number(rec?.amount || 0);
+        const paid = payableAmountPaid(rec);
+        if (total > 0 && paid + 0.005 >= total) return 'Paid';
+        if (paid > 0) return 'Partially Paid';
         return effectiveRecordStatus(rec);
     };
+
+    // Payroll progress is derived from the HR payroll net pay and the Finance
+    // transactions linked to that payroll, so repeated partial payments work.
+    const payrollAmountPaid = (rec) => {
+        if (rec?.amountPaid !== undefined && rec?.amountPaid !== null) {
+            const mirrored = Number(rec.amountPaid);
+            if (Number.isFinite(mirrored)) return Math.max(0, mirrored);
+        }
+        return rec?.paid ? Math.max(0, Number(rec?.net || 0)) : 0;
+    };
+
+    const payrollRemaining = (rec) =>
+        Math.max(0, Number(rec?.net || 0) - payrollAmountPaid(rec));
 
     const currentPayrollCycle = () => {
         const date = new Date();
@@ -224,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function normalizeCashBankRow(r) {
         return {
             ...r,
+            status: 'Active',
             openingBalance: Number(r.openingBalance ?? r.balance ?? 0),
             balance: Number(r.computedBalance ?? r.balance ?? 0)
         };
@@ -315,7 +352,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (result.state && typeof result.state === 'object' && Object.keys(result.state).length > 0) {
                 Object.keys(result.state).forEach(key => {
                     if (result.state[key] !== undefined && result.state[key] !== null) {
-                        store[key] = result.state[key];
+                        store[key] = key === 'cashBank' && Array.isArray(result.state[key])
+                            ? result.state[key].map(normalizeCashBankRow)
+                            : result.state[key];
                     }
                 });
                 // Save the fresh SQL data to localStorage so it persists on reload
@@ -1478,8 +1517,6 @@ document.addEventListener('DOMContentLoaded', () => {
     /* ============================================================
        PAYMENT MANAGEMENT — data + shared helpers
        ============================================================ */
-    const PM_METHODS = ['Bank Transfer', 'Cash', 'Check', 'E-Wallet'];
-
     const pmYmd = (date) =>
         `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
@@ -1503,6 +1540,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (['approved', 'processing'].includes(value)) {
             return { key: 'processing', label: 'Processing', pill: 'info' };
         }
+        if (['partial', 'partially paid'].includes(value)) {
+            return { key: 'partial', label: 'Partially Paid', pill: 'info' };
+        }
         if (['failed', 'declined', 'error'].includes(value)) {
             return { key: 'failed', label: 'Failed', pill: 'danger' };
         }
@@ -1520,7 +1560,30 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${date.toLocaleDateString('en-US', { month: 'short' })} ${half}, ${date.getFullYear()}`;
     };
 
+    function pmPaymentLookups() {
+        const byId = new Map();
+        const byRef = new Map();
+        (store.payments || []).forEach((payment) => {
+            if (payment.id !== undefined && payment.id !== null) {
+                byId.set(String(payment.id), payment);
+            }
+            const ref = String(payment.reference || '').trim().toLowerCase();
+            if (ref && !byRef.has(ref)) byRef.set(ref, payment);
+        });
+        return { byId, byRef };
+    }
+
+    function pmActualPaymentDate(row, lookups) {
+        const ref = String(row.invoice || row.reference || '').trim().toLowerCase();
+        const payment = (row.paymentId !== undefined && row.paymentId !== null
+            ? lookups.byId.get(String(row.paymentId))
+            : null) || lookups.byRef.get(ref);
+        const value = payment?.date || payment?.transaction_date || '';
+        return pmParseDate(value) ? value : '';
+    }
+
     function pmPaymentRows() {
+        const lookups = pmPaymentLookups();
         return (store.payables || []).map((row) => {
             const dateValue = row.invoiceDate || row.due || row.date || '';
             const date = pmParseDate(dateValue);
@@ -1537,6 +1600,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 reference: row.invoice || row.reference || '—',
                 date: dateValue,
                 dateText: pmDateText(dateValue),
+                paymentDate: pmActualPaymentDate(row, lookups),
                 period: row.payPeriod || row.period || pmPeriodText(dateValue),
                 payee: row.vendor || row.payee || row.supplier || 'Unknown',
                 amount: Number(row.amount || 0),
@@ -1614,14 +1678,132 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
+    /* Finance budget is managed here, not in Procurement. The same summary is
+       returned by quotations.get so Quotation's Available budget stays in sync. */
+    let financeBudgetSummaryCache = null;
+
+    function renderFinanceBudgetCard() {
+        const card = $('#pmBudgetCard');
+        if (!card) return;
+        const b = financeBudgetSummaryCache;
+        if (!b) {
+            card.innerHTML = `
+                <section class="payment-summary-card pm-budget-card">
+                    <div class="payment-summary-head"><h3>Finance Budget</h3></div>
+                    <p class="pm-budget-loading">Loading budget…</p>
+                </section>`;
+            return;
+        }
+
+        const updated = b.updatedAt
+            ? `Updated ${escapeHtml(String(b.updatedAt).replace('T', ' ').slice(0, 16))}${b.updatedBy ? ' by ' + escapeHtml(b.updatedBy) : ''}`
+            : 'Not yet updated';
+        const negative = Number(b.available) < 0 ? ' is-negative' : '';
+
+        card.innerHTML = `
+            <section class="payment-summary-card pm-budget-card">
+                <div class="payment-summary-head pm-budget-head">
+                    <div>
+                        <h3>Finance Budget</h3>
+                        <p>${updated}</p>
+                    </div>
+                    ${canManageRecords() ? `
+                        <button class="exd-add-btn pm-budget-edit" type="button" id="pmBudgetEditBtn">Edit Budget</button>
+                    ` : ''}
+                </div>
+                <div class="summary-text-list pm-budget-list">
+                    <div><span>Total Budget</span><strong>${peso(b.total)}</strong></div>
+                    <div><span>Approved commitments</span><strong>${peso(b.approved)}</strong></div>
+                    <div><span>Paid accounts payable</span><strong>${peso(b.paid)}</strong></div>
+                    <div><span>Already counted in approvals</span><strong>−${peso(b.overlap)}</strong></div>
+                    <div class="pm-budget-available${negative}"><span>Available Budget</span><strong>${peso(b.available)}</strong></div>
+                </div>
+            </section>`;
+    }
+
+    async function loadFinanceBudget() {
+        try {
+            const data = await apiRequest('budget.get');
+            financeBudgetSummaryCache = data.budget || null;
+            renderFinanceBudgetCard();
+        } catch (err) {
+            const card = $('#pmBudgetCard');
+            if (card) {
+                card.innerHTML = `
+                    <section class="payment-summary-card pm-budget-card">
+                        <div class="payment-summary-head"><h3>Finance Budget</h3></div>
+                        <p class="pm-budget-error">${escapeHtml(err.message)}</p>
+                    </section>`;
+            }
+        }
+    }
+
+    function openBudgetModal() {
+        const b = financeBudgetSummaryCache || {};
+        const current = Number(b.total || 0).toFixed(2);
+        openModal({
+            title: 'Edit Finance Budget',
+            size: 'sm',
+            body: `
+                <form id="pmBudgetForm" novalidate>
+                    <div class="form-field">
+                        <label for="pmBudgetTotal">Total Finance Budget</label>
+                        <input type="number" id="pmBudgetTotal" name="totalBudget" min="0" step="0.01" value="${current}" required />
+                        <span class="error-text">Enter a valid amount of zero or more.</span>
+                    </div>
+                    <p class="pm-budget-modal-note">Available Budget = Total Budget − approved quotation commitments − paid accounts payable not already covered by those approvals.</p>
+                    <div class="form-actions">
+                        <button class="btn btn-subtle" type="button" data-act="cancel">Cancel</button>
+                        <button class="btn btn-primary" type="submit">Save Budget</button>
+                    </div>
+                </form>`,
+            onCancel: closeModal,
+            onSubmit: async (form) => {
+                const input = form.querySelector('#pmBudgetTotal');
+                const field = input?.closest('.form-field');
+                const raw = String(input?.value ?? '').trim();
+                const amount = Number(raw);
+                if (raw === '' || !Number.isFinite(amount) || amount < 0) {
+                    field?.classList.add('has-error');
+                    return;
+                }
+                field?.classList.remove('has-error');
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (!lockElement(submitBtn, 900)) return;
+                try {
+                    const data = await apiRequest('budget.save', {
+                        method: 'POST',
+                        body: JSON.stringify({ totalBudget: amount })
+                    });
+                    financeBudgetSummaryCache = data.budget || null;
+                    // Quotation caches the API result, so force a fresh fetch.
+                    quotationsLoaded = false;
+                    quotationsCache = null;
+                    closeModal();
+                    renderFinanceBudgetCard();
+                    toast(data.message || 'Finance budget saved.', 'success');
+                } catch (err) {
+                    toast(err.message, 'error');
+                    if (submitBtn) {
+                        delete submitBtn.dataset.uiLocked;
+                        submitBtn.disabled = false;
+                    }
+                }
+            }
+        });
+    }
+
     function buildPaymentManagement() {
         const rows = pmPaymentRows();
         pmEnsureRange(rows);
         const sums = pmStatSums(rows);
 
         const monthKey = todayDateString().slice(0, 7);
+        // "Total Payment This Month" counts only completed payments, dated by
+        // the actual payment record instead of the AP due date shown in the table.
         const thisMonth = rows
-            .filter(r => String(r.date || '').slice(0, 7) === monthKey)
+            .filter(r => r.status.key === 'paid'
+                && String(r.paymentDate || r.date || '').slice(0, 7) === monthKey)
             .reduce((sum, r) => sum + r.amount, 0);
 
         const icons = {
@@ -1639,32 +1821,6 @@ document.addEventListener('DOMContentLoaded', () => {
             { label: 'Failed', value: peso(sums.failed), icon: icons.failed, cls: 'pm-stat-failed' },
             { label: 'Total Payment This Month', value: peso(thisMonth), icon: icons.month, cls: 'pm-stat-month' }
         ];
-
-        const typeTotals = new Map([
-            ['Supplier', 0],
-            ['Customer', 0],
-            ['Expense', 0],
-            ['Payroll', 0]
-        ]);
-        rows.forEach((row) => {
-            const key = typeTotals.has(row.type) ? row.type : 'Supplier';
-            typeTotals.set(key, typeTotals.get(key) + row.amount);
-        });
-        const summaryRows = [
-            ['Supplier Payment', typeTotals.get('Supplier')],
-            ['Customer Collection', typeTotals.get('Customer')],
-            ['Expenses', typeTotals.get('Expense')],
-            ['Payroll', typeTotals.get('Payroll')]
-        ];
-
-        const methodTotals = new Map(PM_METHODS.map((method) => [method, 0]));
-        rows.forEach((row) => {
-            const key = row.method || 'Not specified';
-            methodTotals.set(key, (methodTotals.get(key) || 0) + row.amount);
-        });
-        const methodRows = Array.from(methodTotals.entries())
-            .filter(([method, amount]) => PM_METHODS.includes(method) || amount > 0);
-        const methodOptions = Array.from(new Set([...PM_METHODS, ...rows.map(r => r.method).filter(Boolean)]));
 
         return `
             <div class="pm-top-actions">
@@ -1688,23 +1844,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 `).join('')}
             </div>
 
-            <div class="payment-summary-grid">
-                <section class="card payment-summary-card">
-                    <div class="payment-summary-head"><h3>Payment Summary</h3></div>
-                    <div class="summary-text-list">
-                        ${summaryRows.map(([label, amount]) => `
-                            <div><span>${label}</span><strong>${peso(amount)}</strong></div>
-                        `).join('')}
-                    </div>
-                </section>
-
-                <section class="card payment-summary-card">
-                    <div class="payment-summary-head"><h3>Payment Methods</h3></div>
-                    <div class="summary-text-list">
-                        ${methodRows.map(([label, amount]) => `
-                            <div><span>${label}</span><strong>${peso(amount)}</strong></div>
-                        `).join('')}
-                    </div>
+            <div id="pmBudgetCard" class="pm-budget-slot">
+                <section class="payment-summary-card pm-budget-card">
+                    <div class="payment-summary-head"><h3>Finance Budget</h3></div>
+                    <p class="pm-budget-loading">Loading budget…</p>
                 </section>
             </div>
 
@@ -1729,7 +1872,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <label class="fr-date" onclick="event.preventDefault(); var i=this.querySelector('input[type=date]'); if(i){ if(typeof i.showPicker==='function') i.showPicker(); else i.focus(); }"><span>From</span><input type="date" id="pmFrom" value="${escapeHtml(pmDateFrom)}" aria-label="From date" /></label>
                         <label class="fr-date" onclick="event.preventDefault(); var i=this.querySelector('input[type=date]'); if(i){ if(typeof i.showPicker==='function') i.showPicker(); else i.focus(); }"><span>To</span><input type="date" id="pmTo" value="${escapeHtml(pmDateTo)}" aria-label="To date" /></label>
-                        ${canManageRecords() ? '<button class="exd-add-btn" type="button" id="addPayBtn">+ Record Payment</button>' : ''}
                     </div>
                 </div>
                 <div class="exd-table-scroll">
@@ -1738,7 +1880,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <tr>
                                 <th>Payment</th>
                                 <th>Reference</th>
-                                <th>Date</th>
+                                <th>Due Date</th>
                                 <th>Payee / Payer</th>
                                 <th>Amount</th>
                                 <th>Status</th>
@@ -1758,150 +1900,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>` : ''}
             </section>
         `;
-    }
-
-    function openPaymentForm(prefill = null) {
-        const today = todayDateString();
-
-        const accounts = ['BDO Operating', 'BPI Payroll', 'Petty Cash', 'Cash on Hand'];
-        const methods  = ['Cash', 'Bank Transfer', 'Check', 'E-Wallet'];
-        const types    = ['Supplier', 'Customer', 'Expense', 'Payroll'];
-
-        const outstanding = (store.payables || []).find(row => String(row.status || '').toLowerCase() !== 'paid');
-        const payload = prefill || {
-            payee: outstanding?.vendor || 'ABC Supplies',
-            date: today,
-            type: 'Supplier',
-            reference: outstanding?.invoice || '',
-            amount: outstanding ? Number(outstanding.amount || 0) : '',
-            method: '',
-            account: ''
-        };
-
-        openSplitModal({
-            heading: 'RECORD PAYMENT',
-            subtitle: 'Fill in the necessary details to record a payment.',
-            body: `
-            <form id="payForm" novalidate class="split-form">
-                <section class="split-section">
-                    ${splitHeader('coin', 'Payment Details')}
-                    <div class="split-grid">
-                        <div class="split-field full">
-                            <label>Payee</label>
-                            <input type="text" value="${escapeHtml(payload.payee)}" readonly />
-                        </div>
-                        <div class="split-field">
-                            <label for="pay-date">Payment Date</label>
-                            <input class="picker-input" type="date" id="pay-date" name="date" value="${escapeHtml(payload.date)}" required />
-                        </div>
-                        <div class="split-field">
-                            <label for="pay-type">Payment Type</label>
-                            <select id="pay-type" name="type">
-                                ${types.map(t => `<option ${t === payload.type ? 'selected' : ''}>${t}</option>`).join('')}
-                            </select>
-                        </div>
-                        <div class="split-field">
-                            <label for="pay-reference">Reference No.</label>
-                            <input type="text" id="pay-reference" name="reference" placeholder="Enter reference number" value="${escapeHtml(payload.reference)}" />
-                        </div>
-                        <div class="split-field">
-                            <label for="pay-amount">Amount</label>
-                            ${splitPeso(`<input type="number" id="pay-amount" name="amount" min="0" step="100" placeholder="Enter Amount" value="${payload.amount === '' ? '' : Number(payload.amount)}" required />`)}
-                        </div>
-                        <div class="split-field">
-                            <label for="pay-method">Payment Method</label>
-                            <select id="pay-method" name="method" required>
-                                <option value="">Select Method</option>
-                                ${methods.map(m => `<option ${m === payload.method ? 'selected' : ''}>${m}</option>`).join('')}
-                            </select>
-                            <span class="error-text">Select a payment method.</span>
-                        </div>
-                        <div class="split-field">
-                            <label for="pay-account">Account</label>
-                            <select id="pay-account" name="account" required>
-                                <option value="">Select Account</option>
-                                ${accounts.map(a => `<option ${a === payload.account ? 'selected' : ''}>${a}</option>`).join('')}
-                            </select>
-                            <span class="error-text">Select an account.</span>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="split-section">
-                    ${splitHeader('clip', 'Proof / Receipt')}
-                    <div class="split-grid">
-                        <div class="split-field full">
-                            <label class="upload-box" for="pay-attachment">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M12 16V4m0 0-4 4m4-4 4 4"/>
-                                    <path d="M20 16v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3"/>
-                                </svg>
-                                <strong>Click to upload drag and drop</strong>
-                                <small>(PDF, JPG, PNG - up to 5MB)</small>
-                                <input type="file" id="pay-attachment" name="attachment" accept="application/pdf,image/png,image/jpeg" />
-                                <span class="upload-file-name" id="pay-attachment-name"></span>
-                            </label>
-                        </div>
-                    </div>
-                </section>
-
-                ${splitActions('Save Payment')}
-            </form>`
-        });
-
-        const closeSheet = closeModal;
-
-        const form = document.getElementById('payForm');
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            const data = Object.fromEntries(new FormData(form).entries());
-
-            let valid = true;
-            const mark = (name, err) => {
-                const f = form.querySelector(`[name="${name}"]`)?.closest('.split-field');
-                if (f) f.classList.toggle('has-error', err);
-                if (err) valid = false;
-            };
-            mark('method', !data.method);
-            mark('account', !data.account);
-            if (!valid) {
-                toast('Please select a payment method and account.', 'error');
-                return;
-            }
-
-            const newRow = {
-                id: nextId('AP', store.payables || []),
-                vendor: String(payload.payee || 'Unknown').trim(),
-                invoice: String(data.reference || '').trim(),
-                invoiceDate: String(data.date || today),
-                due: String(data.date || today),
-                amount: Number(data.amount || 0),
-                status: 'Paid',
-                paymentType: data.type,
-                paymentMethod: data.method,
-                paymentAccount: data.account,
-                attachmentName: document.getElementById('pay-attachment')?.files?.[0]?.name || ''
-            };
-
-            store.payables.unshift(newRow);
-            saveStore();
-            pmRangeInitialised = false;
-            pmDateFrom = '';
-            pmDateTo = '';
-            pmhRangeInitialised = false;
-            closeSheet();
-            renderPage('paymentManagement');
-            toast('Payment recorded.', 'success');
-        });
-
-        modalBody.querySelector('[data-act="cancel"]')?.addEventListener('click', closeSheet);
-
-        const fileInput = document.getElementById('pay-attachment');
-        const fileNameEl = document.getElementById('pay-attachment-name');
-        fileInput?.addEventListener('change', () => {
-            const file = fileInput.files?.[0];
-            if (fileNameEl) fileNameEl.textContent = file ? `Selected: ${file.name}` : '';
-        });
     }
 
     function renderPaymentRows() {
@@ -2267,7 +2265,7 @@ document.addEventListener('DOMContentLoaded', () => {
         records: [
             { key: 'id', label: 'Payment ID', value: row => row.shortId },
             { key: 'reference', label: 'Reference', value: row => row.reference },
-            { key: 'date', label: 'Date', value: row => row.dateText },
+            { key: 'date', label: 'Due Date', value: row => row.dateText },
             { key: 'payee', label: 'Payee / Payer', value: row => row.payee },
             { key: 'amount', label: 'Amount', value: row => row.amount },
             { key: 'status', label: 'Status', value: row => row.status.label },
@@ -2280,7 +2278,7 @@ document.addEventListener('DOMContentLoaded', () => {
             { key: 'amount', label: 'Net Amount', value: row => row.amount },
             { key: 'method', label: 'Method', value: row => row.method },
             { key: 'status', label: 'Status', value: row => row.status.label },
-            { key: 'date', label: 'Date', value: row => row.dateText }
+            { key: 'date', label: 'Due Date', value: row => row.dateText }
         ]
     };
 
@@ -2711,6 +2709,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </button>
                         <ul class="custom-filter-menu">
                             <li data-value="Paid">Paid</li>
+                            <li data-value="Partially Paid">Partially Paid</li>
                             <li data-value="Unpaid">Unpaid</li>
                         </ul>
                     </div>
@@ -3037,7 +3036,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function payrollStatusKey(rec) {
-        return rec.paid ? 'paid' : 'pending';
+        const paid = payrollAmountPaid(rec);
+        const net = Number(rec?.net || 0);
+        if (net > 0 && paid + 0.005 >= net) return 'paid';
+        if (paid > 0) return 'partial';
+        return 'pending';
     }
 
     function renderPayrollRows() {
@@ -3053,7 +3056,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 const text = `${r.id} ${r.employee} ${r.department} ${r.period}`.toLowerCase();
                 const matchQ = !q || text.includes(q);
                 const matchDept = !dept || String(r.department || '').trim() === dept;
-                const matchSt = !status || (status === 'Paid' ? r.paid : !r.paid);
+                const key = payrollStatusKey(r);
+                const matchSt = !status
+                    || (status === 'Paid' ? key === 'paid'
+                        : status === 'Partially Paid' ? key === 'partial' : key === 'pending');
                 return matchQ && matchDept && matchSt;
             })
             .sort((a, b) => Number(b.id) - Number(a.id));
@@ -3067,7 +3073,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const { totalPages, pageRows } = finSlice('pr', rows);
 
         tbody.innerHTML = pageRows.map(r => {
-            const statusLabel = r.paid ? 'Paid' : 'Unpaid';
+            const statusKey = payrollStatusKey(r);
+            const statusLabel = statusKey === 'paid' ? 'Paid' : (statusKey === 'partial' ? 'Partially Paid' : 'Unpaid');
+            const paidAmount = payrollAmountPaid(r);
+            const remaining = payrollRemaining(r);
             return `
                 <tr data-id="${escapeHtml(String(r.id))}">
                     <td class="exd-id">${escapeHtml(String(r.id))}</td>
@@ -3075,14 +3084,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td>${escapeHtml(r.period || '—')}</td>
                     <td>${escapeHtml(r.employee || '—')}</td>
                     <td>${escapeHtml(r.department || '—')}</td>
-                    <td class="exd-amount">${peso(r.net)}</td>
-                    <td><span class="exd-status exd-status-${payrollStatusKey(r)}">${statusLabel}</span></td>
+                    <td class="exd-amount">${peso(r.net)}
+                        <div style="font-size:11px;color:#888;font-weight:400;margin-top:2px;">Paid ${peso(paidAmount)} · Balance ${peso(remaining)}</div>
+                    </td>
+                    <td><span class="exd-status exd-status-${statusKey === 'partial' ? 'pending' : statusKey}">${statusLabel}</span></td>
                     <td style="text-align:center;">
                         <button class="btn-view-cash" type="button" data-act="viewPayroll" data-id="${escapeHtml(String(r.id))}">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
                             View
                         </button>
-                        ${!r.paid && canManageRecords() ? `
+                        ${remaining > 0 && canManageRecords() ? `
                         <button class="btn-view-cash" type="button" data-act="payPayroll" data-id="${escapeHtml(String(r.id))}">
                             Pay
                         </button>` : ''}
@@ -3098,7 +3109,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function viewPayrollRecord(rec) {
         const row = (label, value) => `<div class="view-modal-row"><span>${label}</span> <strong>${value}</strong></div>`;
-        const reference = rec.paid && rec.paymentReference
+        const paidAmount = payrollAmountPaid(rec);
+        const remaining = payrollRemaining(rec);
+        const statusKey = payrollStatusKey(rec);
+        const statusLabel = statusKey === 'paid' ? 'Paid' : (statusKey === 'partial' ? 'Partially Paid' : 'Unpaid');
+        const reference = paidAmount > 0 && rec.paymentReference
             ? rec.paymentReference
             : 'PR-' + String(rec.id).padStart(3, '0');
 
@@ -3138,9 +3153,11 @@ document.addEventListener('DOMContentLoaded', () => {
                             ${row('Gross Pay:', peso(rec.gross))}
                             ${row('Deductions:', `− ${peso(rec.deductions)}`)}
                             ${row('Net Pay:', peso(rec.net))}
+                            ${paidAmount > 0 ? row('Amount Paid:', `<span style="color:#1aa846;">${peso(paidAmount)}</span>`) : ''}
+                            ${paidAmount > 0 ? row('Amount to Fully Paid:', `<span style="color:#f08c00;">${peso(remaining)}</span>`) : ''}
                             ${row('HR Status:', escapeHtml(rec.hrStatus || '—'))}
-                            ${row('Status:', `<span class="exd-status exd-status-${payrollStatusKey(rec)}">${rec.paid ? 'Paid' : 'Unpaid'}</span>`)}
-                            ${rec.paid ? row('Date Paid:', escapeHtml(rec.paymentDate || '—')) : ''}
+                            ${row('Status:', `<span class="exd-status exd-status-${statusKey === 'partial' ? 'pending' : statusKey}">${statusLabel}</span>`)}
+                            ${paidAmount > 0 ? row('Date Paid:', escapeHtml(rec.paymentDate || '—')) : ''}
                         </div>
 
                         <div style="text-align:right; margin-top:40px;">
@@ -3173,7 +3190,11 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         const today = todayDateString();
-        const reference = 'PR-' + String(rec.id).padStart(3, '0');
+        const paidAmount = payrollAmountPaid(rec);
+        const remaining = payrollRemaining(rec);
+        const paymentNo = Number(rec.paymentCount || 0) + 1;
+        const baseReference = 'PR-' + String(rec.id).padStart(3, '0');
+        const reference = paymentNo > 1 ? `${baseReference}-${paymentNo}` : baseReference;
         // Payroll has to be funded from a real cash/bank account. Use the same
         // accounts the Cash/Bank page manages so the payment also updates the
         // matching Chart of Accounts balance.
@@ -3183,7 +3204,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         openSplitModal({
             heading: 'PAY PAYROLL',
-            subtitle: 'Review the payroll record from HR and record the payment.',
+            subtitle: `${baseReference} · Paid ${peso(paidAmount)} · Balance ${peso(remaining)}`,
             onCancel: closeModal,
             onSubmit: (form) => { void submitPayrollPayment(form, rec); },
             body: `
@@ -3232,8 +3253,17 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <span class="error-text">Select the account the payment is made from.</span>
                             </div>
                             <div class="split-field">
-                                <label for="prp-amount">Amount (Net Pay)</label>
-                                ${splitPeso(`<input type="number" id="prp-amount" name="amount" value="${Number(rec.net || 0).toFixed(2)}" readonly />`)}
+                                <label for="prp-paid">Amount Already Paid</label>
+                                <input type="text" id="prp-paid" value="${peso(paidAmount)}" readonly />
+                            </div>
+                            <div class="split-field">
+                                <label for="prp-remaining">Amount to Fully Paid</label>
+                                <input type="text" id="prp-remaining" value="${peso(remaining)}" readonly />
+                            </div>
+                            <div class="split-field">
+                                <label for="prp-amount">Payment Amount</label>
+                                ${splitPeso(`<input type="number" id="prp-amount" name="amount" min="0.01" step="0.01" max="${remaining.toFixed(2)}" value="${remaining.toFixed(2)}" required />`)}
+                                <span class="error-text">Enter an amount up to the remaining balance.</span>
                             </div>
                             <div class="split-field">
                                 <label for="prp-status">Status</label>
@@ -3254,13 +3284,22 @@ document.addEventListener('DOMContentLoaded', () => {
             toast('Select the account the payment is made from.', 'error');
             return;
         }
+        const amount = Number(data.amount);
+        const remaining = payrollRemaining(rec);
+        if (!Number.isFinite(amount) || amount <= 0 || amount > remaining + 0.005) {
+            form.querySelector('#prp-amount')?.closest('.split-field')?.classList.add('has-error');
+            toast(amount > remaining + 0.005
+                ? 'Payment amount cannot exceed the remaining balance.'
+                : 'Enter a valid payment amount.', 'error');
+            return;
+        }
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.textContent = 'Processing…';
         }
         const password = await askFinancePassword({
             title: 'Confirm Payroll Payment',
-            message: `Enter your password to pay ${peso(rec.net)} to ${rec.employee || 'this employee'} for ${rec.period || 'this period'}.`,
+            message: `Enter your password to pay ${peso(amount)} to ${rec.employee || 'this employee'} for ${rec.period || 'this period'}.`,
             confirmLabel: 'Confirm Payment'
         });
         if (!password) {
@@ -3277,6 +3316,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     payrollId: rec.id,
                     accountName: data.accountName,
                     paymentMethod: data.paymentMethod || 'Bank Transfer',
+                    amount,
                     issuePayslip: true,
                     password
                 })
@@ -3288,7 +3328,11 @@ document.addEventListener('DOMContentLoaded', () => {
             await syncStateFromServer();
             await loadPayrollRecords();
             renderPayrollRows();
-            toast(`Payroll paid. Payslip issued to ${rec.employee || 'employee'}.`, 'success');
+            const paidToDate = Number(res.receipt?.amountPaid ?? (payrollAmountPaid(rec) + amount));
+            const balance = Number(res.receipt?.remainingBalance ?? Math.max(0, remaining - amount));
+            toast(balance <= 0.005
+                ? `Payroll paid. Payslip issued to ${rec.employee || 'employee'}.`
+                : `Partial payroll payment recorded for ${rec.employee || 'employee'}.`, 'success');
             showPayrollReceipt(res.receipt || {
                 payrollId: rec.id,
                 reference: 'PR-' + String(rec.id).padStart(3, '0'),
@@ -3299,6 +3343,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 gross: rec.gross,
                 deductions: rec.deductions,
                 net: rec.net,
+                amount,
+                amountPaid: paidToDate,
+                remainingBalance: balance,
                 method: data.paymentMethod || 'Bank Transfer',
                 account: accountLabel
             });
@@ -3313,6 +3360,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function showPayrollReceipt(receipt) {
         const logoSrc = new URL('assets/logo.png', window.location.href).href;
+        const paidToDate = Number(receipt.amountPaid ?? receipt.amount ?? receipt.net ?? 0);
+        const balance = Number(receipt.remainingBalance ?? 0);
+        const fullyPaid = balance <= 0.005;
+        const statusLabel = fullyPaid ? 'PAID' : 'PARTIAL';
+        const statusColor = fullyPaid ? '#1aa846' : '#f08c00';
         const line = (label, value) => `
             <div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed #ececec;font-size:13px;">
                 <span style="color:#666;">${label}</span>
@@ -3330,7 +3382,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <strong style="display:block;font-size:15px;">${escapeHtml(store.settings?.company || 'D.E.V.S Management Inc.')}</strong>
                             <small style="color:#777;">Payroll Payment Receipt</small>
                         </div>
-                        <span style="margin-left:auto;font-size:12px;font-weight:700;color:#1aa846;border:1px solid #1aa846;border-radius:999px;padding:3px 10px;">PAID</span>
+                        <span style="margin-left:auto;font-size:12px;font-weight:700;color:${statusColor};border:1px solid ${statusColor};border-radius:999px;padding:3px 10px;">${statusLabel}</span>
                     </div>
                     ${line('Receipt No.', escapeHtml(receipt.reference || '—'))}
                     ${line('Date Paid', escapeHtml(receipt.date || '—'))}
@@ -3340,10 +3392,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${line('Gross Pay', peso(receipt.gross))}
                     ${line('Deductions', '− ' + peso(receipt.deductions))}
                     ${line('Net Pay', peso(receipt.net))}
+                    ${line('This Payment', peso(receipt.amount ?? paidToDate))}
+                    ${line('Amount to Fully Paid', `<span style="color:${statusColor};">${peso(balance)}</span>`)}
                     ${line('Payment Method', escapeHtml(receipt.method || '—'))}
                     ${line('Paid From', escapeHtml(receipt.account || '—'))}
                     <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:15px;font-weight:700;">
-                        <span>Amount Paid</span><span style="color:#c2181a;">${peso(receipt.net)}</span>
+                        <span>Amount Paid</span><span style="color:#c2181a;">${peso(paidToDate)}</span>
                     </div>
                     <p style="margin:14px 0 0;font-size:11.5px;color:#999;">
                         Recorded by Finance · Payroll ID ${escapeHtml(String(receipt.payrollId ?? ''))}${receipt.transactionId ? ` · Transaction #${escapeHtml(String(receipt.transactionId))}` : ''}
@@ -3404,6 +3458,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${line('Source', escapeHtml(tx.source || '—'))}
                     ${line('Type', escapeHtml(tx.description || '—'))}
                     ${payable ? line('Paying', `${escapeHtml(payable.invoice || '—')} · ${escapeHtml(payable.vendor || 'Unknown vendor')}`) : ''}
+                    ${payable ? line('Amount Already Paid', peso(payableAmountPaid(payable))) : ''}
+                    ${payable ? line('Amount to Fully Paid', `<span style="color:${payableRemaining(payable) > 0 ? '#f08c00' : '#1aa846'};">${peso(payableRemaining(payable))}</span>`) : ''}
                     ${line('Account', escapeHtml(accountText))}
                     <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:15px;font-weight:700;">
                         <span>Amount Recorded</span><span style="color:#c2181a;">${peso(Number(tx.amount || 0))}</span>
@@ -3598,10 +3654,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (err) valid = false;
                 };
                 const reference = String(data.reference).trim() || nextTxReference(data.description);
+                const amount = Number(data.amount);
+                const selectedPayable = unpaidPayables.find(p => String(p.id) === String(data.payableId));
+                const maxPayable = selectedPayable ? payableRemaining(selectedPayable) : Infinity;
+                const overPayable = !!selectedPayable && amount > maxPayable + 0.005;
                 mark('reference', !reference);
-                mark('amount', data.amount === '' || Number(data.amount) <= 0);
+                mark('amount', !Number.isFinite(amount) || amount <= 0 || overPayable);
                 mark('accountCode', !data.accountCode);
-                if (!valid) return;
+                if (!valid) {
+                    if (overPayable) toast('Payment amount cannot exceed the remaining balance.', 'error');
+                    return;
+                }
 
                 void (async () => {
                     // Finance confirms with their own password before the
@@ -3662,9 +3725,17 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <label for="tx-ap">Pay against (Accounts Payable)</label>
                                 <select id="tx-ap" name="payableId">
                                     <option value="">— Manual entry (no AP invoice) —</option>
-                                    ${payablesForSource(sources[0]).map(p => `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.invoice || '(no invoice no.)')} · ${escapeHtml(p.vendor || 'Unknown vendor')} · ${peso(Number(p.amount || 0))}</option>`).join('')}
+                                    ${payablesForSource(sources[0]).map(p => `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.invoice || '(no invoice no.)')} · ${escapeHtml(p.vendor || 'Unknown vendor')} · Balance ${peso(payableRemaining(p))}</option>`).join('')}
                                 </select>
-                                <small id="tx-ap-hint" style="display:block;margin-top:4px;">Select an unpaid payable to auto-fill its reference and amount due.</small>
+                                <small id="tx-ap-hint" style="display:block;margin-top:4px;">Select an unpaid payable to auto-fill its reference and balance.</small>
+                            </div>
+                            <div class="split-field" id="tx-ap-paid-field" style="display:none;">
+                                <label for="tx-ap-paid">Amount Already Paid</label>
+                                <input type="text" id="tx-ap-paid" value="₱0.00" readonly />
+                            </div>
+                            <div class="split-field" id="tx-ap-remaining-field" style="display:none;">
+                                <label for="tx-ap-remaining">Amount to Fully Paid</label>
+                                <input type="text" id="tx-ap-remaining" value="₱0.00" readonly />
                             </div>
                             <div class="split-field">
                                 <label for="tx-account">Cash / Bank Account</label>
@@ -3678,8 +3749,8 @@ document.addEventListener('DOMContentLoaded', () => {
                             </div>
                             <div class="split-field">
                                 <label for="tx-amount">Amount</label>
-                                ${splitPeso('<input type="number" id="tx-amount" name="amount" min="0" step="100" placeholder="Enter Amount" required />')}
-                                <span class="error-text">Enter a valid amount.</span>
+                                ${splitPeso('<input type="number" id="tx-amount" name="amount" min="0.01" step="0.01" placeholder="Enter Amount" required />')}
+                                <span class="error-text">Enter a valid amount, up to the remaining balance.</span>
                             </div>
                             <div class="split-field">
                                 <label for="tx-status">Status</label>
@@ -3704,15 +3775,27 @@ document.addEventListener('DOMContentLoaded', () => {
         const refInput = form?.querySelector('#tx-reference');
         const amountInput = form?.querySelector('#tx-amount');
         const dateInput = form?.querySelector('#tx-date');
-        const manualHint = 'Select an unpaid payable to auto-fill its reference and amount due.';
-        const payableOption = (p) => `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.invoice || '(no invoice no.)')} · ${escapeHtml(p.vendor || 'Unknown vendor')} · ${peso(Number(p.amount || 0))}</option>`;
+        const paidField = form?.querySelector('#tx-ap-paid');
+        const remainingField = form?.querySelector('#tx-ap-remaining');
+        const paidWrap = form?.querySelector('#tx-ap-paid-field');
+        const remainingWrap = form?.querySelector('#tx-ap-remaining-field');
+        const manualHint = 'Select an unpaid payable to auto-fill its reference and balance, or enter a manual payment.';
+        const payableOption = (p) => `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.invoice || '(no invoice no.)')} · ${escapeHtml(p.vendor || 'Unknown vendor')} · Balance ${peso(payableRemaining(p))}</option>`;
+        const showProgress = (show) => {
+            if (paidWrap) paidWrap.style.display = show ? '' : 'none';
+            if (remainingWrap) remainingWrap.style.display = show ? '' : 'none';
+        };
         const clearLinkedPayable = () => {
             if (!refInput || !amountInput) return;
             refInput.value = nextTxReference(typeSelect?.value);
             amountInput.value = '';
+            amountInput.removeAttribute('max');
             refInput.readOnly = true;
             amountInput.readOnly = false;
             refInput.placeholder = 'Auto-generated';
+            if (paidField) paidField.value = '₱0.00';
+            if (remainingField) remainingField.value = '₱0.00';
+            showProgress(false);
             if (apHint) apHint.textContent = manualHint;
         };
         if (form && apField && apSelect && typeSelect && refInput && amountInput) {
@@ -3758,13 +3841,21 @@ document.addEventListener('DOMContentLoaded', () => {
             apSelect.addEventListener('change', () => {
                 const rec = unpaidPayables.find(p => String(p.id) === String(apSelect.value));
                 if (!rec) { clearLinkedPayable(); return; }
+                const paidAmount = payableAmountPaid(rec);
+                const remaining = payableRemaining(rec);
                 refInput.value = String(rec.invoice || '').trim();
-                amountInput.value = Number(rec.amount || 0).toFixed(2);
+                amountInput.value = remaining.toFixed(2);
                 amountInput.step = '0.01';
+                amountInput.max = remaining.toFixed(2);
                 refInput.readOnly = true;
-                amountInput.readOnly = true;
+                // Partial payments are allowed: the balance is only a default,
+                // the Finance user may enter any amount up to what is still due.
+                amountInput.readOnly = false;
+                if (paidField) paidField.value = peso(paidAmount);
+                if (remainingField) remainingField.value = peso(remaining);
+                showProgress(true);
                 if (dateInput) { dateInput.value = todayDateString(); dateInput.readOnly = true; }
-                if (apHint) apHint.textContent = `Paying ${rec.vendor || 'Unknown vendor'} · amount due ${peso(Number(rec.amount || 0))} · date, reference and amount filled automatically.`;
+                if (apHint) apHint.textContent = `Paying ${rec.vendor || 'Unknown vendor'} · already paid ${peso(paidAmount)} · balance ${peso(remaining)} · enter an amount up to the balance.`;
             });
             sourceSelect?.addEventListener('change', () => {
                 if (typeSelect.value === 'Accounts Payable') renderPayableOptions();
@@ -4333,174 +4424,106 @@ document.addEventListener('DOMContentLoaded', () => {
 
     }
 
-    function openCoaExportModal() {
-        const overlay = document.createElement('div');
-        overlay.className = 'coa-modal-overlay open';
-        overlay.innerHTML = `
-            <div class="coa-modal-content">
-                <div class="export-modal-header">
-                    <h3>Export Report</h3>
-                    <p>Charts of Account</p>
-                </div>
-                <div class="export-modal-body">
-                    
-                    <!-- 1. File Format -->
-                    <div class="export-section">
-                        <div class="export-section-title">1. File Format</div>
-                        <div class="export-grid">
-                            <label class="export-card active">
-                                <input type="radio" name="fileFormat" value="pdf" checked>
-                                <div class="export-radio-circle"></div>
-                                <img src="assets/icon-pdf.png" alt="PDF Icon" class="export-icon icon-pdf" />
-                                <div class="export-text-wrap">
-                                    <strong>PDF Documents</strong>
-                                    <span>.pdf - Print, ready fixed layout</span>
-                                </div>
-                            </label>
-                            <label class="export-card">
-                                <input type="radio" name="fileFormat" value="excel">
-                                <div class="export-radio-circle"></div>
-                                <img src="assets/icon-excel.png" alt="Excel Icon" class="export-icon icon-excel" />
-                                <div class="export-text-wrap">
-                                    <strong>Excel Workbook</strong>
-                                    <span>.xlsx - Editable, raw data</span>
-                                </div>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- 2. Records to Export -->
-                    <div class="export-section">
-                        <div class="export-section-title">2. Records to Export</div>
-                        <div class="export-radio-group">
-                            <label class="export-radio-item active">
-                                <input type="radio" name="recordsRange" value="current" checked> 
-                                <div class="export-radio-circle"></div>
-                                <span>Current view</span>
-                            </label>
-                            <label class="export-radio-item">
-                                <input type="radio" name="recordsRange" value="all"> 
-                                <div class="export-radio-circle"></div>
-                                <span>All records</span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <!-- 3. Columns -->
-                    <div class="export-section">
-                        <div class="export-section-title">3. Columns</div>
-                        <div class="export-checkbox-grid">
-                            <label class="export-checkbox-item"><input type="checkbox" checked> <div class="export-checkbox-box"></div> <span>Account Code</span></label>
-                            <label class="export-checkbox-item"><input type="checkbox" checked> <div class="export-checkbox-box"></div> <span>Account Name</span></label>
-                            <label class="export-checkbox-item"><input type="checkbox" checked> <div class="export-checkbox-box"></div> <span>Account Type</span></label>
-                            <label class="export-checkbox-item"><input type="checkbox" checked> <div class="export-checkbox-box"></div> <span>Account Balance</span></label>
-                            <label class="export-checkbox-item"><input type="checkbox" checked> <div class="export-checkbox-box"></div> <span>Status (Active)</span></label>
-                        </div>
-                        <button class="export-clear-btn" style="margin-top:16px;">Clear all</button>
-                    </div>
-                </div>
-                <div class="export-modal-footer">
-                    <button class="export-btn-cancel" onclick="this.closest('.coa-modal-overlay').remove()">Cancel</button>
-                    <button class="export-btn-export" id="confirmCoaExport">Export to PDF</button>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(overlay);
-
-        // UI Toggle logic for cards
-        overlay.querySelectorAll('input[name="fileFormat"]').forEach(radio => {
-            radio.addEventListener('change', (e) => {
-                overlay.querySelectorAll('.export-card').forEach(c => c.classList.remove('active'));
-                e.target.closest('.export-card').classList.add('active');
-            });
-        });
-        overlay.querySelectorAll('input[name="recordsRange"]').forEach(radio => {
-            radio.addEventListener('change', (e) => {
-                overlay.querySelectorAll('.export-radio-item').forEach(c => c.classList.remove('active'));
-                e.target.closest('.export-radio-item').classList.add('active');
-            });
-        });
-        overlay.querySelector('.export-clear-btn').addEventListener('click', () => {
-            overlay.querySelectorAll('.export-checkbox-item input').forEach(cb => cb.checked = false);
-        });
-
-        // Trigger Export Process
-        overlay.querySelector('#confirmCoaExport').addEventListener('click', () => {
-            // Save the user's format choice globally so the download function can read it
-            const format = overlay.querySelector('input[name="fileFormat"]:checked').value;
-            const ext = format === 'pdf' ? 'pdf' : 'csv';
-            const filename = `DEVS_ChartOfAccount_${todayDateString()}.${ext}`;
-            
-            overlay.remove();
-            startCoaExportProcess(filename);
-        });
+    /* Chart of Accounts export uses the same Export Report dialog and PDF/CSV
+       writers as Financial Reports, with account-specific rows and filters. */
+    function coaExportRows(opts = {}) {
+        const { type = '', status = '', normalBalance = '' } = opts;
+        const normalOf = (a) => a.normalBalance
+            || (['Liability', 'Equity', 'Revenue'].includes(a.type) ? 'Credit' : 'Debit');
+        return (store.accounts || [])
+            .filter(a => !type || a.type === type)
+            .filter(a => !status || (a.status || 'Active') === status)
+            .filter(a => !normalBalance || normalOf(a) === normalBalance)
+            .map(a => {
+                const rawBalance = Number(a.balance || 0);
+                const displayBalance = (['Liability', 'Equity', 'Revenue'].includes(a.type) && rawBalance < 0)
+                    ? Math.abs(rawBalance)
+                    : rawBalance;
+                return {
+                    code: a.code || '',
+                    name: a.name || '',
+                    type: a.type || '',
+                    normalBalance: normalOf(a),
+                    balance: displayBalance,
+                    status: a.status || 'Active'
+                };
+            })
+            .sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
     }
 
-    function startCoaExportProcess(filename) {
-        const overlay = document.createElement('div');
-        overlay.className = 'coa-modal-overlay open';
-        overlay.innerHTML = `
-            <div class="coa-modal-content" style="max-width: 450px;">
-                <div class="progress-modal">
-                    <div class="progress-icon generating">
-                        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-                    </div>
-                    <h3>Generating export</h3>
-                    <p id="coaProgressFilename" style="color:#c2181a; font-weight:bold; font-size:11px;">${escapeHtml(filename)}</p>
-                    <div class="progress-bar-container">
-                        <div class="progress-bar-fill" id="coaProgressFill"></div>
-                    </div>
-                    <div class="progress-status-text" id="coaProgressText">
-                        <ul>
-                            <li>Preparing account data</li>
-                        </ul>
-                    </div>
-                    <div class="progress-modal-footer" style="justify-content:center;">
-                        <button class="progress-btn-done" disabled style="opacity:0.5;">DONE</button>
-                    </div>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(overlay);
+    function openCoaExportModal() {
+        if (!canExportRecords()) {
+            toast('Your role cannot export records.', 'error');
+            return;
+        }
+        const types = [...new Set((store.accounts || []).map(a => a.type).filter(Boolean))].sort();
+        const opt = (list, all) => `<option value="">${all}</option>`
+            + list.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
 
-        const fill = overlay.querySelector('#coaProgressFill');
-        const textList = overlay.querySelector('#coaProgressText ul');
-        const doneBtn = overlay.querySelector('.progress-btn-done');
+        openModal({
+            title: ' ',
+            size: 'sm',
+            onCancel: closeModal,
+            body: `
+                <form id="coaExportForm" novalidate>
+                    <div class="fx-head">
+                        <span class="fx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+                        <div><h3>Export Report</h3><p>Charts of Account</p></div>
+                    </div>
 
-        let step = 0;
-        const steps = ['Preparing account data', 'Applying filter & selected columns', 'Formatting layout', 'Compiling & finalizing file'];
-        
-        const interval = setInterval(() => {
-            step++;
-            fill.style.width = `${(step / steps.length) * 100}%`;
-            
-            if (step <= steps.length) {
-                textList.innerHTML = steps.slice(0, step).map(s => `<li>${s}</li>`).join('');
+                    <div class="fx-label fx-label-lg">Format</div>
+                    <div class="fx-format">
+                        <label class="fx-format-card is-active"><input type="radio" name="format" value="pdf" checked /><img src="assets/icon-pdf.png" alt="" />PDF</label>
+                        <label class="fx-format-card"><input type="radio" name="format" value="excel" /><img src="assets/icon-excel.png" alt="" />Excel</label>
+                    </div>
+
+                    <div class="fx-label fx-label-lg">Date Range</div>
+                    <div class="fx-range">
+                        <input class="picker-input" type="date" name="from" value="" aria-label="From date" />
+                        <span>-</span>
+                        <input class="picker-input" type="date" name="to" value="" aria-label="To date" />
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                    </div>
+
+                    <div class="fx-label fx-label-lg">Filters <span>(Optional)</span></div>
+                    <div class="fx-filter"><small>Account Type</small><select name="type" data-no-search="true">${opt(types, 'All Types')}</select></div>
+                    <div class="fx-filter"><small>Normal Balance</small><select name="normalBalance" data-no-search="true">${opt(['Debit', 'Credit'], 'All Balances')}</select></div>
+                    <div class="fx-filter"><small>Status</small><select name="status" data-no-search="true">${opt(['Active', 'Inactive'], 'All Statuses')}</select></div>
+
+                    <div class="fx-actions">
+                        <button type="button" class="fx-btn fx-btn-outline" data-act="cancel">Cancel</button>
+                        <button type="submit" class="fx-btn fx-btn-solid">Export Report</button>
+                    </div>
+                </form>`
+        });
+        document.getElementById('modal')?.classList.add('fin-export-modal');
+
+        const form = document.getElementById('coaExportForm');
+        form.querySelectorAll('input[name="format"]').forEach(r => r.addEventListener('change', () => {
+            form.querySelectorAll('.fx-format-card').forEach(c => c.classList.toggle('is-active', c.querySelector('input').checked));
+        }));
+        form.querySelector('.fx-range svg')?.addEventListener('click', () => {
+            const first = form.querySelector('.fx-range input');
+            try { first.showPicker(); } catch (_) { first.focus(); }
+        });
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const d = Object.fromEntries(new FormData(form).entries());
+            if (d.from && d.to && d.from > d.to) {
+                toast('The start date must be before the end date.', 'error');
+                return;
             }
-
-            if (step === steps.length) {
-                clearInterval(interval);
-                // Transition to Success
-                setTimeout(() => {
-                    overlay.querySelector('.progress-icon').className = 'progress-icon success';
-                    overlay.querySelector('.progress-icon').innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
-                    overlay.querySelector('h3').textContent = 'Export completed';
-                    overlay.querySelector('#coaProgressFilename').textContent = 'Your file is ready to download.';
-                    overlay.querySelector('.progress-status-text').innerHTML = `<div style="text-align:center; padding:10px; border:1px solid #e0e0e0; border-radius:6px; background:#fafafa; display:flex; justify-content:space-between; align-items:center; font-size:12px;"><span>${escapeHtml(filename)}</span> <span style="color:#888;">52KB</span></div>`;
-                    overlay.querySelector('.progress-modal-footer').innerHTML = `
-                        <button class="export-btn-cancel" id="coaRealDownloadBtn" style="background:#c2181a; color:#fff; border:none;">Download</button>
-                        <button class="export-btn-cancel" onclick="this.closest('.coa-modal-overlay').remove()">Close</button>
-                    `;
-                    
-                    // Attach the real download logic
-                    overlay.querySelector('#coaRealDownloadBtn').addEventListener('click', () => {
-                        // Use the format stored globally, or default to PDF
-                        const format = window._currentExportFormat || 'pdf';
-                        downloadExport('accounts', overlay.querySelector('#coaRealDownloadBtn'), format); 
-                    });
-                }, 600);
+            const rows = coaExportRows(d);
+            if (!rows.length) {
+                toast('No accounts match these filters.', 'error');
+                return;
             }
-        }, 800);
+            const info = coaReportInfo(d);
+            closeModal();
+            if (d.format === 'excel') coaDownloadCsv(rows, info);
+            else coaPrintReport(rows, info);
+        });
     }
 
     function expenseForm(exp = null) {
@@ -4514,9 +4537,7 @@ document.addEventListener('DOMContentLoaded', () => {
             paymentMethod: '',
             amount: '',
             reference: '',
-            status: 'For review',
-            attachmentName: '',
-            attachmentData: ''
+            status: 'For review'
         };
         const categories = ['Office lease', 'Software subscriptions', 'Travel and representation', 'Utilities', 'Office supplies', 'Professional fees', 'Marketing', 'Other'];
         const methods = ['Cash', 'Bank Transfer', 'Credit Card', 'Cheque', 'GCash', 'Other'];
@@ -4584,31 +4605,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="split-field">
                             <label for="exp-reference">Reference No. / Invoice No.</label>
                             <input type="text" id="exp-reference" name="reference" placeholder="Enter reference or invoice number" value="${escapeHtml(e.reference || '')}" />
-                        </div>
-                    </div>
-                </section>
-
-                <section class="split-section">
-                    <div class="split-section-header">
-                        <span class="split-section-icon">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l8.6-8.6a4 4 0 0 1 5.66 5.66l-8.6 8.6a2 2 0 0 1-2.83-2.83l7.78-7.78"/>
-                            </svg>
-                        </span>
-                        <h3>Upload Receipt / Invoice</h3>
-                    </div>
-                    <div class="split-grid">
-                        <div class="split-field full">
-                            <label class="upload-box" for="exp-attachment">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M12 16V4m0 0-4 4m4-4 4 4"/>
-                                    <path d="M20 16v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3"/>
-                                </svg>
-                                <strong>Click to upload drag and drop</strong>
-                                <small>(PDF, JPG, PNG - up to 5MB)</small>
-                                <input type="file" id="exp-attachment" name="attachment" accept="application/pdf,image/png,image/jpeg" />
-                                <span class="upload-file-name" id="exp-attachment-name"></span>
-                            </label>
                         </div>
                     </div>
                 </section>
@@ -5141,6 +5137,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const displayStatus = receivableStatus(rec);
         const statusClass = displayStatus === 'Paid' ? 'is-paid' : (displayStatus === 'Partially Paid' ? 'is-fulfilling' : 'is-overdue');
         const statusColor = displayStatus === 'Paid' ? '#1aa846' : (displayStatus === 'Partially Paid' ? '#f08c00' : '#d8000c');
+        const paidAmount = receivableAmountPaid(rec);
+        const remainingAmount = receivableRemaining(rec);
 
         openModal({
             title: ' ',
@@ -5176,6 +5174,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="view-modal-row"><span>Date:</span> <strong>${escapeHtml(rec.invoiceDate || rec.due)}</strong></div>
                             <div class="view-modal-row"><span>Due Date:</span> <strong>${escapeHtml(rec.due)}</strong></div>
                             <div class="view-modal-row"><span>Amount:</span> <strong>${peso(rec.amount)}</strong></div>
+                            ${displayStatus === 'Partially Paid' ? `
+                            <div class="view-modal-row"><span>Amount Paid:</span> <strong style="color:#1aa846;">${peso(paidAmount)}</strong></div>
+                            <div class="view-modal-row"><span>Amount to Fully Paid:</span> <strong style="color:#f08c00;">${peso(remainingAmount)}</strong></div>
+                            ` : ''}
                             <div class="view-modal-row"><span>Status:</span> <strong class="status-text ${statusClass}" style="color: ${statusColor};">${escapeHtml(displayStatus)}</strong></div>
                         </div>
 
@@ -5203,29 +5205,83 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function openSalesCollectionForm(rec) {
-            openModal({
-                title: 'Record Sales Collection',
-                size: 'md',
+            const invoiceTotal = Number(rec.amount) || 0;
+            const alreadyPaid = receivableAmountPaid(rec);
+            const remainingBalance = receivableRemaining(rec);
+            // Older cached rows have no progress fields, so fall back to the
+            // invoice total until the server sync supplies the Sales figures.
+            const maxCollection = remainingBalance > 0 ? remainingBalance : invoiceTotal;
+            openSplitModal({
+                heading: 'RECORD COLLECTION',
+                subtitle: `Invoice ${rec.invoice} · Paid ${peso(alreadyPaid)} · Balance ${peso(remainingBalance)}`,
+                size: 'lg',
                 onCancel: closeModal,
                 body: `
-                    <form id="salesCollectionForm" class="split-form">
-                        <div class="split-field"><label>Invoice</label><input value="${escapeHtml(rec.invoice)}" disabled></div>
-                        <div class="split-field"><label>Amount</label><input name="amount" type="number" min="0.01" step="0.01" max="${Number(rec.amount) || 0}" required></div>
-                        <div class="split-field"><label>Collection Date</label><input name="date" type="date" value="${todayDateString()}" required></div>
-                        <div class="split-field"><label>Payment Method</label>
-                            <select name="method"><option>Cash</option><option>GCash</option><option>Bank Transfer</option></select>
-                        </div>
-                        <div class="split-field"><label>Collection ID</label><input name="collectionId" value="FIN-COL-${Date.now()}" required></div>
-                        <div class="form-actions">${splitActions('Save Collection')}</div>
+                    <form id="salesCollectionForm" novalidate>
+                        <section class="split-section">
+                            ${splitHeader('coin', 'Collection Details')}
+                            <div class="split-grid">
+                                <div class="split-field">
+                                    <label>Invoice</label>
+                                    <input type="text" value="${escapeHtml(rec.invoice)}" readonly />
+                                </div>
+                                <div class="split-field">
+                                    <label>Customer</label>
+                                    <input type="text" value="${escapeHtml(rec.customer)}" readonly />
+                                </div>
+                                <div class="split-field">
+                                    <label>Amount Already Paid</label>
+                                    <input type="text" value="${peso(alreadyPaid)}" readonly />
+                                </div>
+                                <div class="split-field">
+                                    <label>Amount to Fully Paid</label>
+                                    <input type="text" value="${peso(remainingBalance)}" readonly />
+                                </div>
+                                <div class="split-field">
+                                    <label>Collection Amount</label>
+                                    ${splitPeso(`<input type="number" name="amount" min="0.01" step="0.01" max="${maxCollection}" placeholder="Max ${peso(maxCollection)}" required />`)}
+                                    <span class="error-text">Enter a valid collection amount.</span>
+                                </div>
+                                <div class="split-field">
+                                    <label>Collection Date</label>
+                                    <input type="date" name="date" value="${todayDateString()}" required />
+                                    <span class="error-text">Select the collection date.</span>
+                                </div>
+                                <div class="split-field">
+                                    <label>Payment Method</label>
+                                    <select name="method"><option>Cash</option><option>GCash</option><option>Bank Transfer</option></select>
+                                </div>
+                                <div class="split-field">
+                                    <label>Collection ID</label>
+                                    <input type="text" name="collectionId" value="FIN-COL-${Date.now()}" required />
+                                    <span class="error-text">Enter a collection ID.</span>
+                                </div>
+                            </div>
+                        </section>
+                        ${splitActions('Save Collection')}
                     </form>
                 `,
                 onSubmit: async (form) => {
                     const data = Object.fromEntries(new FormData(form).entries());
+                    let valid = true;
+                    const mark = (name, err) => {
+                        const field = form.querySelector(`[name="${name}"]`)?.closest('.split-field');
+                        if (field) field.classList.toggle('has-error', err);
+                        if (err) valid = false;
+                    };
+
                     const amount = Number(data.amount);
-                    if (!amount || amount <= 0) {
-                        toast('Enter a valid collection amount.', 'error');
+                    const overRemaining = maxCollection > 0 && amount > maxCollection;
+                    mark('amount', !Number.isFinite(amount) || amount <= 0 || overRemaining);
+                    mark('date', !data.date);
+                    mark('method', !String(data.method || '').trim());
+                    mark('collectionId', !String(data.collectionId || '').trim());
+
+                    if (!valid) {
+                        toast(overRemaining ? 'Collection amount cannot exceed the remaining balance.' : 'Please complete the highlighted fields.', 'error');
                         return;
                     }
+
                     try {
                         await apiRequest('sales_collection', {
                             method: 'POST',
@@ -5697,6 +5753,15 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="inv-label">Total Amount:</span>
                             <span class="inv-val" style="font-weight:700;">${peso(inv.amount)}</span>
                         </div>
+                        ${payableAmountPaid(inv) > 0 ? `
+                        <div class="invoice-info-row">
+                            <span class="inv-label">Amount Paid:</span>
+                            <span class="inv-val" style="color:#1aa846;font-weight:700;">${peso(payableAmountPaid(inv))}</span>
+                        </div>
+                        <div class="invoice-info-row">
+                            <span class="inv-label">Amount to Fully Paid:</span>
+                            <span class="inv-val" style="color:#f08c00;font-weight:700;">${peso(payableRemaining(inv))}</span>
+                        </div>` : ''}
                     </div>
 
                     <div class="invoice-voucher-header">
@@ -6049,6 +6114,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function loadQuotations() {
         const data = await apiRequest('quotations.get');
         quotationsCache = data.quotations || [];
+        if (data.budget) financeBudgetSummaryCache = data.budget;
         quotationsLoaded = true;
         renderQuotationRows();
     }
@@ -6230,13 +6296,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /* -------------------- CASH / BANK -------------------- */
 
+    // Cash accounts do not have account numbers; only bank accounts do.
+    function isCashAccount(account, type = '') {
+        return /cash/i.test(String(account || '')) || /cash/i.test(String(type || ''));
+    }
+
     function buildCashBank() {
         const rows = store.cashBank || [];
 
         // Calculate stats based on the data
         const totalCash = financeTotals.cashBank();
-        const cashOnHand = rows.filter(row => /cash/i.test(row.account)).reduce((sum, r) => sum + (r.balance ? Number(r.balance) : 0), 0);
-        const bankBalance = rows.filter(row => !/cash/i.test(row.account)).reduce((sum, r) => sum + (r.balance ? Number(r.balance) : 0), 0);
+        const cashOnHand = rows.filter(row => isCashAccount(row.account, row.type)).reduce((sum, r) => sum + (r.balance ? Number(r.balance) : 0), 0);
+        const bankBalance = rows.filter(row => !isCashAccount(row.account, row.type)).reduce((sum, r) => sum + (r.balance ? Number(r.balance) : 0), 0);
 
         // Money in/out come from the server's cash-flow view: Sales transactions
         // plus Sales collections recorded in payment_transactions are money in;
@@ -6303,16 +6374,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <li data-value="Bank">Bank</li>
                         </ul>
                     </div>
-<div class="custom-filter-dropdown" data-id="cbStatusFilter">
-    <button type="button" class="custom-filter-btn" data-value="" style="height: 36px; min-width: 110px; font-size: 13px;">
-        <span class="cfb-text">All Status</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-    </button>
-    <ul class="custom-filter-menu">
-        <li data-value="Active">Active</li>
-        <li data-value="Inactive">Inactive</li>
-    </ul>
-</div>
+                </div>
 
                 <div class="table-wrap">
                     <table>
@@ -6323,7 +6385,6 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <th>Account Type</th>
                                 <th>Account Number</th>
                                 <th>Current Balance</th>
-                                <th>Status</th>
                                 <th style="text-align:center;">Action</th>
                             </tr>
                         </thead>
@@ -6331,7 +6392,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     </table>
                 </div>
                 <footer class="coa-pagination" id="cbPagination" style="margin-top:0;"></footer>
-            </div>
             </div><!-- /.cash-accounts-card -->
 
             <!-- Recent Transaction Card -->
@@ -6433,21 +6493,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!tbody) return;
         const q = ($('#cbSearch')?.value || '').trim().toLowerCase();
         const type = $('.custom-filter-dropdown[data-id="cbType"] .custom-filter-btn')?.dataset.value || '';
-        const statusFilter = $('.custom-filter-dropdown[data-id="cbStatusFilter"] .custom-filter-btn')?.dataset.value || '';
 
         // Filter the accounts
         const rows = (store.cashBank || []).filter(r => {
             const matchQ = !q || `${r.account} ${r.description} ${r.id} ${r.accountNumber}`.toLowerCase().includes(q);
-            
-            const rowCategory = /cash/i.test(r.account) ? 'Cash' : 'Bank';
+            const rowCategory = isCashAccount(r.account, r.type) ? 'Cash' : 'Bank';
             const matchT = !type || rowCategory === type;
-            
-            // Since your cashBank data doesn't have a built-in 'status' field, 
-            // we check if the record has an explicit 'Inactive' status, otherwise default to 'Active'
-            const rowStatus = r.status || 'Active';
-            const matchSt = !statusFilter || rowStatus === statusFilter;
-            
-            return matchQ && matchT && matchSt;
+            return matchQ && matchT;
         });
 
         if (!rows.length) {
@@ -6466,10 +6518,9 @@ document.addEventListener('DOMContentLoaded', () => {
             <tr data-id="${escapeHtml(r.id)}">
                 <td class="exd-id">${escapeHtml(r.id)}</td>
                 <td><strong>${escapeHtml(r.account)}</strong></td>
-                <td>${/cash/i.test(r.account) ? 'Cash' : 'Bank'}</td>
-                <td>${escapeHtml(r.accountNumber || '1234-5678')}</td>
+                <td>${isCashAccount(r.account, r.type) ? 'Cash' : 'Bank'}</td>
+                <td>${isCashAccount(r.account, r.type) ? '—' : escapeHtml(r.accountNumber || '1234-5678')}</td>
                 <td>${peso(r.balance)}</td>
-                <td><span class="cash-active-badge ${r.status === 'Inactive' ? 'is-inactive' : ''}">${escapeHtml(r.status || 'Active')}</span></td>
                 <td style="text-align:center;">
                     <button class="btn-view-cash" data-act="editCb" data-id="${escapeHtml(r.id)}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -6479,7 +6530,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </tr>
         `).join('');
 
-        tbody.innerHTML += finSpacerRows(FIN_ROWS_PER_PAGE - pageRows.length, 7);
+        tbody.innerHTML += finSpacerRows(FIN_ROWS_PER_PAGE - pageRows.length, 6);
 
         renderFinPagination('#cbPagination', 'cb', totalPages);
 
@@ -6511,7 +6562,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function openCashBankViewModal(cb) {
-        const isCash = /cash/i.test(cb.account);
+        const isCash = isCashAccount(cb.account, cb.type);
 
         openModal({
             title: ' ',
@@ -6542,11 +6593,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         <div class="view-data-list">
                             <div class="view-modal-row"><span>Account ID:</span> <strong>${escapeHtml(cb.id || '—')}</strong></div>
-                            <div class="view-modal-row"><span>Account No.:</span> <strong>${escapeHtml(cb.accountNumber || '1234-5678')}</strong></div>
+                            ${isCash ? '' : `<div class="view-modal-row"><span>Account No.:</span> <strong>${escapeHtml(cb.accountNumber || '1234-5678')}</strong></div>`}
                             <div class="view-modal-row"><span>Account Name:</span> <strong>${escapeHtml(cb.account)}</strong></div>
                             <div class="view-modal-row"><span>Account Type:</span> <strong>${isCash ? 'Cash' : 'Bank'}</strong></div>
                             <div class="view-modal-row"><span>Current Balance:</span> <strong>${peso(cb.balance)}</strong></div>
-                            <div class="view-modal-row"><span>Status:</span> <strong style="color:${cb.status === 'Inactive' ? '#d8000c' : '#1aa846'};">${escapeHtml(cb.status || 'Active')}</strong></div>
                         </div>
 
                         <div style="text-align:right; margin-top:40px;">
@@ -6567,6 +6617,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function cashBankForm(cb = null) {
         const isEdit = !!cb;
         const c = cb || { account: 'DEVS Bank Account', accountNumber: '', date: todayDateString(), description: '', type: 'Credit', amount: '', balance: '' };
+        const isCash = isCashAccount(c.account, c.type);
         // Keep the original choices, but also offer every account already in
         // Cash / Bank so a saved bank (e.g. DEVS Bank Account) can be selected.
         const accounts = [...new Set([
@@ -6584,17 +6635,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                 ${accounts.map(a => `<option ${a === c.account ? 'selected' : ''}>${a}</option>`).join('')}
                             </select>
                         </div>
-                        <div class="split-field">
+                        <div class="split-field cb-account-number-field" ${isCash ? 'style="display:none;"' : ''}>
                             <label for="cb-accountNumber">Account Number</label>
-                            <input type="text" id="cb-accountNumber" name="accountNumber" placeholder="e.g. 1234-5678" value="${escapeHtml(c.accountNumber || '')}" required />
+                            <input type="text" id="cb-accountNumber" name="accountNumber" placeholder="e.g. 1234-5678" value="${escapeHtml(isCash ? '' : (c.accountNumber || ''))}" ${isCash ? '' : 'required'} />
                             <span class="error-text">Enter a unique account number.</span>
-                        </div>
-                        <div class="split-field">
-                            <label for="cb-status">Status</label>
-                            <select id="cb-status" name="status">
-                                <option value="Active" ${c.status === 'Active' ? 'selected' : ''}>Active</option>
-                                <option value="Inactive" ${c.status === 'Inactive' ? 'selected' : ''}>Inactive</option>
-                            </select>
                         </div>
                         <div class="split-field">
                             <label for="cb-date">Date</label>
@@ -6646,10 +6690,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (f) f.classList.toggle('has-error', err);
                     if (err) valid = false;
                 };
-                const accountNumberVal = String(data.accountNumber || '').trim();
-                
-                // Uniqueness check: account number must not already exist on a different entry
-                const isDuplicateAccountNo = (store.cashBank || []).some(r => {
+                // Cash accounts have no account number; only bank accounts do.
+                const isCash = isCashAccount(data.account);
+                const accountNumberVal = isCash ? '' : String(data.accountNumber || '').trim();
+
+                // Uniqueness check: account number must not already exist on a different entry.
+                const isDuplicateAccountNo = !isCash && (store.cashBank || []).some(r => {
                     if (isEdit && String(r.id) === String(cb.id)) return false; // skip self when editing
                     return String(r.accountNumber || '').trim() !== '' &&
                            String(r.accountNumber || '').trim() === accountNumberVal;
@@ -6657,7 +6703,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 mark('date', !data.date);
                 mark('description', !String(data.description).trim());
-                mark('accountNumber', !accountNumberVal || isDuplicateAccountNo);
+                mark('accountNumber', !isCash && (!accountNumberVal || isDuplicateAccountNo));
                 mark('amount', data.amount === '' || Number(data.amount) <= 0);
                 mark('balance', data.balance === '' || Number(data.balance) < 0);
 
@@ -6674,7 +6720,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     type: data.type,
                     amount: Number(data.amount),
                     balance: Number(data.balance),
-                    status: data.status || 'Active'
+                    status: 'Active'
                 };
                 if (isEdit) {
                     // The entry shows the balance after its movements, so store
@@ -6692,6 +6738,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderCashBankRows();
             }
         });
+
+        // Cash has no account number. Hide and clear the field whenever a cash
+        // account is selected, and restore it (with validation) for banks.
+        const accountSel = document.getElementById('cb-account');
+        const accountNoField = document.querySelector('#cbForm .cb-account-number-field');
+        const accountNoInput = document.getElementById('cb-accountNumber');
+        const syncAccountNumberField = () => {
+            const cash = isCashAccount(accountSel?.value);
+            if (accountNoField) accountNoField.style.display = cash ? 'none' : '';
+            if (accountNoInput) {
+                accountNoInput.required = !cash;
+                if (cash) accountNoInput.value = '';
+                accountNoInput.closest('.split-field')?.classList.remove('has-error');
+            }
+        };
+        accountSel?.addEventListener('change', syncAccountNumberField);
+        syncAccountNumberField();
     }
 
     async function handleCashBankAction(e) {
@@ -6841,7 +6904,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const sum = (arr) => arr.reduce((s, r) => s + Number(r.amount || 0), 0);
         const total = financeTotals.expenses();
         const pending = sum(rows.filter(r => expStatusMeta(r.status).key === 'pending'));
-        const approved = sum(rows.filter(r => expStatusMeta(r.status).key === 'approved'));
         const paid = sum(rows.filter(r => expStatusMeta(r.status).key === 'paid'));
 
         const now = new Date();
@@ -6866,14 +6928,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const ico = {
             total:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
             pending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-            approved:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
             paid:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6"/></svg>',
             month:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="16.5" cy="16" r="3.5" fill="#fff"/><path d="M16.5 14.5V16l1 .8"/></svg>'
         };
         const stats = [
             { label: 'Total Expenses',   value: peso(total),    cls: 'is-total',    icon: ico.total },
             { label: 'Pending Approval', value: peso(pending),  cls: 'is-pending',  icon: ico.pending },
-            { label: 'Approved Expenses',value: peso(approved), cls: 'is-approved', icon: ico.approved },
             { label: 'Paid Expenses',    value: peso(paid),     cls: 'is-paid',     icon: ico.paid }
         ];
 
@@ -7100,13 +7160,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const modalEl = document.getElementById('modal');
         if (modalEl) modalEl.classList.add('modal-split', 'voucher-modal');
 
-        const fileInput = document.getElementById('exp-attachment');
-        const fileNameEl = document.getElementById('exp-attachment-name');
-        fileInput?.addEventListener('change', () => {
-            const file = fileInput.files?.[0];
-            fileNameEl.textContent = file ? `Selected: ${file.name}` : '';
-        });
-
         wireExpenseSubmit(exp);
     }
 
@@ -7130,23 +7183,6 @@ document.addEventListener('DOMContentLoaded', () => {
             mark('exp-amount', data.amount === '' || Number(data.amount) <= 0);
             if (!valid) return;
 
-            let attachmentName = '';
-            let attachmentData = '';
-            const file = document.getElementById('exp-attachment')?.files?.[0];
-            if (file) {
-                if (file.size > 5 * 1024 * 1024) {
-                    toast('Attachment must be 5MB or smaller.', 'error');
-                    return;
-                }
-                attachmentName = file.name;
-                attachmentData = await new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(file);
-                });
-            }
-
             const payload = {
                 voucher: data.voucher || existing?.voucher || '',
                 date: data.date,
@@ -7158,8 +7194,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 amount: Number(data.amount),
                 reference: String(data.reference || '').trim(),
                 status: existing?.status || 'For review',
-                attachmentName: attachmentName || existing?.attachmentName || '',
-                attachmentData: attachmentData || existing?.attachmentData || ''
+                attachmentName: existing?.attachmentName || '',
+                attachmentData: existing?.attachmentData || ''
             };
 
             if (isEdit) {
@@ -7502,7 +7538,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     /* ============================================================
-       FINANCIAL REPORT EXPORT (Export Report + Export Options)
+       SHARED REPORT EXPORT (Export Report + PDF/CSV writers)
        ============================================================ */
     const FIN_COLUMNS = [
         { key: 'date', label: 'Date' },
@@ -7510,6 +7546,15 @@ document.addEventListener('DOMContentLoaded', () => {
         { key: 'category', label: 'Category' },
         { key: 'status', label: 'Status' },
         { key: 'amount', label: 'Amount' }
+    ];
+
+    const COA_COLUMNS = [
+        { key: 'code', label: 'Account Code' },
+        { key: 'name', label: 'Account Name' },
+        { key: 'type', label: 'Account Type' },
+        { key: 'normalBalance', label: 'Normal Balance' },
+        { key: 'balance', label: 'Balance' },
+        { key: 'status', label: 'Status' }
     ];
 
     /* Same rows as the Income/Revenue Report table on the page. */
@@ -7549,20 +7594,23 @@ document.addEventListener('DOMContentLoaded', () => {
             .sort((a, b) => String(a.date).localeCompare(String(b.date)));
     }
 
-    function finReportInfo(opts = {}) {
+    function reportInfo(idPrefix, type, opts = {}) {
         const now = new Date();
         const pad = (n) => String(n).padStart(2, '0');
         return {
-            id: `RPT-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`,
-            type: 'Financial Report',
-            range: `${opts.from || 'All'} – ${opts.to || 'Present'}`,
+            id: `${idPrefix}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`,
+            type,
+            range: `${opts.from || 'All'} - ${opts.to || 'Present'}`,
             generatedOn: now.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' }),
             generatedBy: ($('#topbarName')?.textContent || '').trim() || 'Finance User'
         };
     }
 
-    function finDownloadCsv(rows, info, keys = FIN_COLUMNS.map(c => c.key)) {
-        const cols = FIN_COLUMNS.filter(c => keys.includes(c.key));
+    const finReportInfo = (opts = {}) => reportInfo('RPT', 'Financial Report', opts);
+    const coaReportInfo = (opts = {}) => reportInfo('COA', 'Chart of Accounts', opts);
+
+    function downloadTableCsv(rows, info, columns, filenamePrefix, keys = columns.map(c => c.key), numberKeys = ['amount']) {
+        const cols = columns.filter(c => keys.includes(c.key));
         const esc = (v) => {
             let str = String(v ?? '');
             if (/^\d{4}-\d{2}-\d{2}$/.test(str) || /^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(str)) {
@@ -7571,11 +7619,13 @@ document.addEventListener('DOMContentLoaded', () => {
             return `"${str.replace(/"/g, '""')}"`;
         };
         const lines = [cols.map(c => esc(c.label)).join(',')];
-        rows.forEach(r => lines.push(cols.map(c => esc(c.key === 'amount' ? r.amount.toFixed(2) : r[c.key])).join(',')));
+        rows.forEach(r => lines.push(cols.map(c => esc(
+            numberKeys.includes(c.key) ? Number(r[c.key] || 0).toFixed(2) : r[c.key]
+        )).join(',')));
         const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = `DEVS_FinancialReport_${info.id}.csv`;
+        link.download = `DEVS_${filenamePrefix}_${info.id}.csv`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -7583,11 +7633,15 @@ document.addEventListener('DOMContentLoaded', () => {
         toast('Excel export downloaded.', 'success');
     }
 
-    function finPrintReport(rows, info, keys = FIN_COLUMNS.map(c => c.key)) {
-        const cols = FIN_COLUMNS.filter(c => keys.includes(c.key));
-        const total = rows.reduce((s, r) => s + r.amount, 0);
-        const cell = (r, c) => c.key === 'amount' ? peso(r.amount) : r[c.key];
-        const hasAmount = cols.some(c => c.key === 'amount');
+    function printTableReport(rows, info, columns, {
+        keys = columns.map(c => c.key),
+        totalKey = '',
+        totalLabel = '',
+        moneyKeys = ['amount']
+    } = {}) {
+        const cols = columns.filter(c => keys.includes(c.key));
+        const total = totalKey ? rows.reduce((s, r) => s + Number(r[totalKey] || 0), 0) : 0;
+        const cell = (r, c) => moneyKeys.includes(c.key) ? peso(r[c.key]) : r[c.key];
         const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(info.id)}</title>
             <style>
                 body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:32px;}
@@ -7600,9 +7654,9 @@ document.addEventListener('DOMContentLoaded', () => {
             <h1>DEVS · ${escapeHtml(info.type)}</h1>
             <p>Report ID: ${escapeHtml(info.id)} &nbsp;|&nbsp; Date range: ${escapeHtml(info.range)}</p>
             <p>Generated on ${escapeHtml(info.generatedOn)} by ${escapeHtml(info.generatedBy)}</p>
-            <table><thead><tr>${cols.map(c => `<th class="${c.key === 'amount' ? 'num' : ''}">${c.label}</th>`).join('')}</tr></thead>
-            <tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${c.key === 'amount' ? 'num' : ''}">${escapeHtml(String(cell(r, c) ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody>
-            ${hasAmount ? `<tfoot><tr><td colspan="${cols.length - 1}">Total Revenue</td><td class="num">${escapeHtml(peso(total))}</td></tr></tfoot>` : ''}
+            <table><thead><tr>${cols.map(c => `<th class="${moneyKeys.includes(c.key) ? 'num' : ''}">${c.label}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${moneyKeys.includes(c.key) ? 'num' : ''}">${escapeHtml(String(cell(r, c) ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody>
+            ${totalKey ? `<tfoot><tr><td colspan="${cols.length - 1}">${escapeHtml(totalLabel)}</td><td class="num">${escapeHtml(peso(total))}</td></tr></tfoot>` : ''}
             </table></body></html>`;
         const frame = document.createElement('iframe');
         frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
@@ -7616,6 +7670,15 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => frame.remove(), 1500);
         }, 250);
     }
+
+    const finDownloadCsv = (rows, info, keys = FIN_COLUMNS.map(c => c.key)) =>
+        downloadTableCsv(rows, info, FIN_COLUMNS, 'FinancialReport', keys);
+    const finPrintReport = (rows, info, keys = FIN_COLUMNS.map(c => c.key)) =>
+        printTableReport(rows, info, FIN_COLUMNS, { keys, totalKey: 'amount', totalLabel: 'Total Revenue' });
+    const coaDownloadCsv = (rows, info) =>
+        downloadTableCsv(rows, info, COA_COLUMNS, 'ChartOfAccounts', COA_COLUMNS.map(c => c.key), ['balance']);
+    const coaPrintReport = (rows, info) =>
+        printTableReport(rows, info, COA_COLUMNS, { totalKey: 'balance', totalLabel: 'Total Balance', moneyKeys: ['balance'] });
 
     /* Export Report dialog: Format, Date Range, Filters (Optional). */
     function openFinExportModal() {
@@ -7695,45 +7758,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function openFinExportOptions() {
-        const opts = { ...finReportFilters };
-        const rows = finReportRows(opts);
-        const info = finReportInfo(opts);
-        const infoRow = (k, v) => `<div class="fx-info-row"><span>${k}</span><strong>${escapeHtml(v)}</strong></div>`;
-
-        openModal({
-            title: ' ',
-            size: 'sm',
-            onCancel: closeModal,
-            body: `
-                <div class="fx-options-head">
-                    <h3>Export Options</h3>
-                    <button type="button" class="fx-close" data-act="cancel" aria-label="Close">✕</button>
-                </div>
-                <button type="button" class="fx-btn fx-btn-solid fx-btn-block" id="fxPdf">Download PDF</button>
-                <button type="button" class="fx-btn fx-btn-outline fx-btn-block" id="fxExcel">Export to Excel</button>
-                <button type="button" class="fx-btn fx-btn-outline fx-btn-block" id="fxPrint">Print</button>
-                <div class="fx-info">
-                    <div class="fx-info-title">Report Information</div>
-                    ${infoRow('Report ID', info.id)}
-                    ${infoRow('Report Type', info.type)}
-                    ${infoRow('Date Range', info.range)}
-                    ${infoRow('Generated On', info.generatedOn)}
-                    ${infoRow('Generated By', info.generatedBy)}
-                    ${infoRow('Records', String(rows.length))}
-                </div>`
-        });
-        document.getElementById('modal')?.classList.add('fin-export-modal', 'fin-export-options');
-
-        const guardRows = (fn) => () => {
-            if (!rows.length) { toast('No records match the current filters.', 'error'); return; }
-            fn(rows, info);
-        };
-        document.getElementById('fxPdf')?.addEventListener('click', guardRows(finPrintReport));
-        document.getElementById('fxPrint')?.addEventListener('click', guardRows(finPrintReport));
-        document.getElementById('fxExcel')?.addEventListener('click', guardRows(finDownloadCsv));
-    }
-
     function buildFinancialReports() {
         const d = computeFinancialReportData();
         const f = finReportFilters;
@@ -7794,10 +7818,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${icon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/>')}
                         Export PDF / Excel
                     </button>` : ''}
-                    <button class="coa-export-top-btn" type="button" id="finGenerateBtn">
-                        ${icon('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>')}
-                        Generate Report
-                    </button>
                 </div>
 
                 <div class="fr-stats">
@@ -8594,10 +8614,6 @@ document.addEventListener('DOMContentLoaded', () => {
             $('#finStatus')?.addEventListener('change', rerender);
 
             $('#finExportBtn')?.addEventListener('click', guard(openFinExportModal));
-            $('#finGenerateBtn')?.addEventListener('click', guard(() => {
-                collect();
-                openFinExportOptions();
-            }));
 
             $$('[data-report]').forEach(btn => {
                 btn.addEventListener('click', guard((e) => {
@@ -8610,6 +8626,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (page === 'paymentManagement') {
             renderPaymentRows();
+            void loadFinanceBudget();
+
+            $('#pmBudgetCard')?.addEventListener('click', guard((e) => {
+                if (!e.target.closest('#pmBudgetEditBtn')) return;
+                openBudgetModal();
+            }));
 
             $('#pmHistoryBtn')?.addEventListener('click', (e) => {
                 if (!lockElement(e.currentTarget, 500)) return;
@@ -8620,11 +8642,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 finResetPage('pm');
                 renderPaymentRows();
             }), 100));
-
-            $('#addPayBtn')?.addEventListener('click', (e) => {
-                if (!lockElement(e.currentTarget, 500)) return;
-                guard(() => openPaymentForm())();
-            });
 
             $('#pmExportBtn')?.addEventListener('click', (e) => {
                 const btn = e.currentTarget;

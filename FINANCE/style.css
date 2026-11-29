@@ -3096,7 +3096,7 @@ table.data-table {
 /* Stat cards */
 .exd-stat-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 14px;
     margin-bottom: 14px;
 }
@@ -3872,6 +3872,42 @@ table.data-table {
 .pm-stat-failed .fin-stat-icon { color: #d21f1f; background: #fde7e7; }
 .pm-stat-month .fin-stat-icon { color: #285ea1; background: #e8f0fb; }
 .pm-stat-grid .fin-stat-value { font-size: 20px; margin-bottom: 12px; color: #1a1a1a; }
+
+/* Payment Management — Finance budget card */
+.pm-budget-slot { margin-bottom: 16px; }
+.pm-budget-card { border-color: #f0d9d9; }
+.pm-budget-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+.pm-budget-head p {
+    margin: 4px 0 0;
+    color: #8a8f98;
+    font-size: 12px;
+}
+.pm-budget-edit { white-space: nowrap; }
+.pm-budget-loading,
+.pm-budget-error { margin: 10px 0 2px; font-size: 13px; color: #8a8f98; }
+.pm-budget-error { color: #c2181a; }
+.pm-budget-list > div:nth-last-child(2) strong { color: #8a8f98; }
+.pm-budget-list .pm-budget-available {
+    margin-top: 6px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-bottom: none;
+    border-radius: 8px;
+    background: #fdf5f5;
+}
+.pm-budget-list .pm-budget-available strong { color: #1f9c50; font-size: 15px; }
+.pm-budget-list .pm-budget-available.is-negative strong { color: #c2181a; }
+.pm-budget-modal-note {
+    margin: 14px 0 0;
+    color: #6b7078;
+    font-size: 12.5px;
+    line-height: 1.55;
+}
 
 .payment-summary-grid {
     display: grid;

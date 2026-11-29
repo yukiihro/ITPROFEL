@@ -69,10 +69,9 @@ function verifyUserPassword(array $u, string $password): bool
     }
 }
 
-/* Persist AP settlements: an Accounts Payable invoice covered by completed
-   Finance transactions is stored as Paid, with a payment_transactions row as
-   its payment_id, so the stored row and every screen agree without relying on
-   the client-side derivation. Idempotent — paid rows are skipped. */
+/* Persist AP payment progress: completed Finance transactions are summed by
+   invoice reference. A bill covered in full becomes Paid; a covered portion
+   becomes Partially Paid so later payments continue from the balance. */
 function syncAccountsPayablePayments(PDO $pdo): int
 {
     $rows = $pdo->query(
@@ -80,30 +79,24 @@ function syncAccountsPayablePayments(PDO $pdo): int
                 COALESCE(s.supplier_name, '') AS vendor
            FROM accounts_payable ap
            LEFT JOIN suppliers s ON s.supplier_id = ap.supplier_id
-          WHERE LOWER(TRIM(COALESCE(ap.status, ''))) NOT IN ('paid', 'partially paid', 'partial')
+          WHERE LOWER(TRIM(COALESCE(ap.status, ''))) <> 'paid'
           ORDER BY ap.ap_id"
     )->fetchAll(PDO::FETCH_ASSOC);
     if (!$rows) return 0;
 
     // Only real AP payments settle a bill. Production costing, payroll and
     // other Procurement entries can reuse the same invoice/PO as reference,
-    // but they are costs, not payments — counting them used to mark every
-    // payable as Paid and leave the Chart of Accounts at zero.
+    // but they are costs, not payments.
     $sumStmt = $pdo->prepare(
         "SELECT COALESCE(SUM(amount), 0) AS paid, MAX(transaction_date) AS paid_on
            FROM financial_transactions
           WHERE LOWER(TRIM(COALESCE(reference_no, ''))) = LOWER(?)
             AND LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')
-            AND LOWER(TRIM(COALESCE(description, ''))) IN ('accounts payable', 'supplier pay')"
+            AND (LOWER(TRIM(COALESCE(description, ''))) IN ('accounts payable', 'supplier pay')
+                 OR LOWER(TRIM(COALESCE(description, ''))) LIKE 'ap settlement%')"
     );
-    $findPayment = $pdo->prepare(
-        "SELECT transaction_id FROM payment_transactions
-          WHERE LOWER(TRIM(COALESCE(reference_no, ''))) = LOWER(?)
-            AND LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')
-          ORDER BY transaction_id LIMIT 1"
-    );
-    $linkedPaid = $pdo->prepare(
-        "SELECT 1 FROM payment_transactions
+    $linkedPayment = $pdo->prepare(
+        "SELECT amount, transaction_date FROM payment_transactions
           WHERE transaction_id = ?
             AND LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')
           LIMIT 1"
@@ -113,8 +106,11 @@ function syncAccountsPayablePayments(PDO $pdo): int
          (account_id, payment_type, amount, transaction_date, reference_no, status, description)
          VALUES (?, ?, ?, ?, ?, ?, ?)'
     );
-    $markPaid = $pdo->prepare(
-        "UPDATE accounts_payable SET status = 'Paid', payment_id = ? WHERE ap_id = ?"
+    $updatePayment = $pdo->prepare(
+        'UPDATE payment_transactions SET amount = ?, transaction_date = ? WHERE transaction_id = ?'
+    );
+    $markStatus = $pdo->prepare(
+        'UPDATE accounts_payable SET status = ?, payment_id = ? WHERE ap_id = ?'
     );
     $cashAccountId = (int)($pdo->query(
         'SELECT account_id FROM cash_bank ORDER BY account_id LIMIT 1'
@@ -127,41 +123,54 @@ function syncAccountsPayablePayments(PDO $pdo): int
         $vendor    = trim((string)($ap['vendor'] ?? ''));
         $amount    = (float)$ap['amount'];
         $paymentId = (int)($ap['payment_id'] ?? 0);
-
-        // Already linked to a completed payment.
-        if ($paymentId > 0) {
-            $linkedPaid->execute([$paymentId]);
-            if ($linkedPaid->fetchColumn()) {
-                $markPaid->execute([$paymentId, $apId]);
-                $updated++;
-                continue;
-            }
-        }
-
         if ($invoice === '' || $amount <= 0) continue;
+
+        $linked = null;
+        if ($paymentId > 0) {
+            $linkedPayment->execute([$paymentId]);
+            $linked = $linkedPayment->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
 
         $sumStmt->execute([$invoice]);
         $settled = $sumStmt->fetch(PDO::FETCH_ASSOC) ?: ['paid' => 0, 'paid_on' => null];
-        if ((float)$settled['paid'] + 0.005 < $amount) continue;
+        $paid = (float)($settled['paid'] ?? 0);
+        if ($paid <= 0.005) {
+            // Older invoices settled through a payment row only (no Finance
+            // transaction) still count as fully paid.
+            if ($linked && ((float)$linked['amount'] + 0.005 >= $amount)) {
+                $markStatus->execute(['Paid', $paymentId, $apId]);
+                $updated++;
+            }
+            continue;
+        }
 
-        $findPayment->execute([$invoice]);
-        $paymentId = (int)($findPayment->fetchColumn() ?: 0);
-        if ($paymentId === 0) {
+        $fullyPaid = $paid + 0.005 >= $amount;
+        $paidOn = $settled['paid_on'] ?: ($linked['transaction_date'] ?? date('Y-m-d'));
+        $paymentAmount = min($paid, $amount);
+
+        if ($paymentId <= 0) {
             // payment_transactions.account_id is required and points at a real
             // cash/bank account; without one the link cannot be written.
-            if ($cashAccountId <= 0) continue;
+            if ($cashAccountId <= 0) {
+                $markStatus->execute([$fullyPaid ? 'Paid' : 'Partially Paid', null, $apId]);
+                $updated++;
+                continue;
+            }
             $insertPayment->execute([
                 $cashAccountId,
                 'Bank Transfer',
-                $amount,
-                $settled['paid_on'] ?: date('Y-m-d'),
+                $paymentAmount,
+                $paidOn,
                 $invoice,
                 'Completed',
                 'AP settlement for ' . $invoice . ($vendor !== '' ? ' · ' . $vendor : ''),
             ]);
             $paymentId = (int)$pdo->lastInsertId();
+        } else {
+            $updatePayment->execute([$paymentAmount, $paidOn, $paymentId]);
         }
-        $markPaid->execute([$paymentId, $apId]);
+
+        $markStatus->execute([$fullyPaid ? 'Paid' : 'Partially Paid', $paymentId, $apId]);
         $updated++;
     }
     return $updated;
@@ -412,11 +421,64 @@ function chartAccountBalances(PDO $pdo): array
     return $balances;
 }
 
+/* Sales owns the authoritative collection figures. Mirror amount_paid and the
+   outstanding balance onto each Finance receivable so the AR screens can show
+   progress after a collection without depending on the last payment_id. */
+function salesReceivableProgress(): array
+{
+    $progress = [];
+    try {
+        $sales = getSalesDB();
+        $rows = $sales->query(
+            'SELECT inv_id, total_amount, amount_paid FROM sales_invoices WHERE inv_id > 0'
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $total = (float)($row['total_amount'] ?? 0);
+            $paid  = (float)($row['amount_paid'] ?? 0);
+            $progress[(int)$row['inv_id']] = [
+                'amountPaid'       => round($paid, 2),
+                'remainingBalance' => round(max(0, $total - $paid), 2),
+            ];
+        }
+    } catch (Throwable $e) {
+        // State loading must still work if Sales is temporarily unavailable.
+        error_log('Sales receivable progress unavailable: ' . $e->getMessage());
+    }
+    return $progress;
+}
+
+/* Finance owns the payable figures. Sum every completed AP payment transaction
+   by invoice reference so a partially paid bill keeps its progress without
+   depending on a single payment_id. */
+function accountsPayableProgress(): array
+{
+    $progress = [];
+    try {
+        $rows = db()->query(
+            "SELECT LOWER(TRIM(COALESCE(reference_no, ''))) AS ref, SUM(amount) AS paid
+               FROM financial_transactions
+              WHERE COALESCE(reference_no, '') <> ''
+                AND LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')
+                AND (LOWER(TRIM(COALESCE(description, ''))) IN ('accounts payable', 'supplier pay')
+                     OR LOWER(TRIM(COALESCE(description, ''))) LIKE 'ap settlement%')
+              GROUP BY LOWER(TRIM(COALESCE(reference_no, '')))"
+        )->fetchAll();
+        foreach ($rows as $row) {
+            $progress[(string)$row['ref']] = round((float)($row['paid'] ?? 0), 2);
+        }
+    } catch (Throwable $e) {
+        error_log('Accounts payable progress unavailable: ' . $e->getMessage());
+    }
+    return $progress;
+}
+
 function loadState(): array
 {
     $pdo = db();
     $accountBalances = chartAccountBalances($pdo);
     $cashBankComputed = cashBankBalances($pdo);
+    $salesProgress = salesReceivableProgress();
+    $apProgress = accountsPayableProgress();
     $accountRows = $pdo->query(
         "SELECT account_id, account_code AS code, account_name AS name, account_type AS type,
                 COALESCE(normal_balance, CASE WHEN account_type IN ('Liability','Equity','Income','Revenue')
@@ -432,7 +494,13 @@ function loadState(): array
 
     return [
         'accounts' => $accounts,
-        'receivables' => $pdo->query(
+        'receivables' => array_map(static function (array $row) use ($salesProgress): array {
+            $salesId = (int)($row['salesId'] ?? 0);
+            $row['amountPaid'] = $salesProgress[$salesId]['amountPaid'] ?? 0;
+            $row['remainingBalance'] = $salesProgress[$salesId]['remainingBalance']
+                ?? round((float)($row['amount'] ?? 0), 2);
+            return $row;
+        }, $pdo->query(
             "SELECT ar.ar_id AS id, ar.sales_id AS salesId, COALESCE(c.customer_name, '') AS customer,
                     ar.invoice_no AS invoice, ar.due_date AS due,
                     ar.amount,
@@ -445,8 +513,14 @@ function loadState(): array
              FROM accounts_receivable ar
              LEFT JOIN customers c ON c.customer_id = ar.customer_id
              ORDER BY ar.ar_id DESC"
-        )->fetchAll(),
-        'payables' => $pdo->query(
+        )->fetchAll()),
+        'payables' => array_map(static function (array $row) use ($apProgress): array {
+            $total = (float)($row['amount'] ?? 0);
+            $paid = $apProgress[strtolower(trim((string)($row['invoice'] ?? '')))] ?? 0;
+            $row['amountPaid'] = round($paid, 2);
+            $row['remainingBalance'] = round(max(0, $total - $paid), 2);
+            return $row;
+        }, $pdo->query(
             "SELECT ap.ap_id AS id, COALESCE(s.supplier_name, '') AS vendor,
                     ap.invoice_no AS invoice, NULL AS poNumber, ap.due_date AS due,
                     ap.amount, ap.payment_id AS paymentId,
@@ -462,7 +536,7 @@ function loadState(): array
              FROM accounts_payable ap
              LEFT JOIN suppliers s ON s.supplier_id = ap.supplier_id
              ORDER BY ap.ap_id DESC"
-        )->fetchAll(),
+        )->fetchAll()),
         'cashBank' => array_map(static function (array $row) use ($cashBankComputed): array {
             $row['openingBalance'] = (float)$row['balance'];
             $row['balance'] = round((float)($cashBankComputed[(int)$row['id']] ?? $row['balance']), 2);
@@ -605,21 +679,27 @@ if ($action === 'payroll_records' && $method === 'GET') {
                     p.net_salary AS net,
                     p.status AS hrStatus,
                     p.created_at AS createdAt,
+                    COALESCE(ps.paid, 0) AS amountPaid,
+                    COALESCE(ps.paymentCount, 0) AS paymentCount,
                     ft.transaction_id AS paymentId,
                     ft.reference_no AS paymentReference,
                     ft.transaction_date AS paymentDate
              FROM payroll p
              LEFT JOIN employees e ON e.employee_id = p.employee_id
              LEFT JOIN departments d ON d.department_id = e.department
-             LEFT JOIN financial_transactions ft
-                    ON ft.transaction_id = (
-                        SELECT MAX(f2.transaction_id) FROM financial_transactions f2
-                         WHERE f2.payroll_id = p.payroll_id
-                           AND LOWER(TRIM(COALESCE(f2.status, ''))) IN ('completed', 'paid', 'approved')
-                    )
+             LEFT JOIN (
+                 SELECT payroll_id, SUM(amount) AS paid, COUNT(*) AS paymentCount,
+                        MAX(transaction_id) AS lastTransactionId
+                   FROM financial_transactions
+                  WHERE LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')
+                  GROUP BY payroll_id
+             ) ps ON ps.payroll_id = p.payroll_id
+             LEFT JOIN financial_transactions ft ON ft.transaction_id = ps.lastTransactionId
              ORDER BY p.created_at DESC, p.payroll_id DESC"
         )->fetchAll();
         $payroll = array_map(static function (array $r): array {
+            $net = (float)($r['net'] ?? 0);
+            $paid = round((float)($r['amountPaid'] ?? 0), 2);
             return [
                 'id'               => (int)$r['id'],
                 'employee'         => (string)($r['employee'] ?? ''),
@@ -627,10 +707,13 @@ if ($action === 'payroll_records' && $method === 'GET') {
                 'period'           => (string)($r['period'] ?? ''),
                 'gross'            => (float)$r['gross'],
                 'deductions'       => (float)$r['deductions'],
-                'net'              => (float)$r['net'],
+                'net'              => $net,
                 'hrStatus'         => (string)($r['hrStatus'] ?? ''),
                 'createdAt'        => (string)($r['createdAt'] ?? ''),
-                'paid'             => !empty($r['paymentId']),
+                'amountPaid'       => $paid,
+                'remainingBalance' => round(max(0, $net - $paid), 2),
+                'paymentCount'     => (int)($r['paymentCount'] ?? 0),
+                'paid'             => ($net > 0 && $paid + 0.005 >= $net),
                 'paymentReference' => (string)($r['paymentReference'] ?? ''),
                 'paymentDate'      => (string)($r['paymentDate'] ?? ''),
             ];
@@ -654,6 +737,10 @@ if ($action === 'payroll_pay' && $method === 'POST') {
     if ($payrollId === false || $payrollId === null || $payrollId <= 0) {
         respond(['ok' => false, 'message' => 'Select a valid payroll record.'], 422);
     }
+    // Partial payments are allowed. When no amount is supplied the remaining
+    // balance is used, keeping older clients working.
+    $requestedAmount = filter_var($body['amount'] ?? null, FILTER_VALIDATE_FLOAT);
+    if ($requestedAmount === false || $requestedAmount === null) $requestedAmount = null;
     $paymentMethod = trim((string)($body['paymentMethod'] ?? 'Bank Transfer'));
     // The modal sends the account name: Cash/Bank rows can be rebuilt with new
     // IDs on a state save, so a name stays valid when an old numeric id does not.
@@ -725,19 +812,36 @@ if ($action === 'payroll_pay' && $method === 'POST') {
         $coaStmt->execute(['%' . ($isCash ? 'cash' : 'bank') . '%']);
         $chartAccountId = (int)($coaStmt->fetchColumn() ?: 0);
 
-        $alreadyPaid = $pdo->prepare(
-            "SELECT transaction_id FROM financial_transactions
-             WHERE payroll_id = ?
-               AND LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')
-             LIMIT 1"
+        // Sum every completed Finance transaction linked to this payroll so a
+        // partially paid record can receive more payments until it is settled.
+        $progressStmt = $pdo->prepare(
+            "SELECT COALESCE(SUM(amount), 0) AS paid, COUNT(*) AS paymentCount
+               FROM financial_transactions
+              WHERE payroll_id = ?
+                AND LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')"
         );
-        $alreadyPaid->execute([$payrollId]);
-        if ($alreadyPaid->fetchColumn()) {
-            throw new DomainException('This payroll record is already paid.');
+        $progressStmt->execute([$payrollId]);
+        $progress = $progressStmt->fetch(PDO::FETCH_ASSOC) ?: ['paid' => 0, 'paymentCount' => 0];
+        $netPay = round((float)($payroll['net_salary'] ?? 0), 2);
+        $alreadyPaid = round((float)($progress['paid'] ?? 0), 2);
+        $paymentCount = (int)($progress['paymentCount'] ?? 0);
+        $remaining = round(max(0, $netPay - $alreadyPaid), 2);
+        if ($remaining <= 0.005) {
+            throw new DomainException('This payroll record is already fully paid.');
         }
+        $amount = $requestedAmount === null ? $remaining : round($requestedAmount, 2);
+        if ($amount <= 0 || $amount > $remaining + 0.005) {
+            throw new DomainException(
+                'Amount must be greater than zero and cannot exceed the remaining balance of ₱'
+                . number_format($remaining, 2) . '.'
+            );
+        }
+        $amountPaid = round($alreadyPaid + $amount, 2);
+        $fullyPaid = $amountPaid + 0.005 >= $netPay;
 
         $today = date('Y-m-d');
         $reference = 'PR-' . str_pad((string)$payrollId, 3, '0', STR_PAD_LEFT);
+        if ($paymentCount > 0) $reference .= '-' . ($paymentCount + 1);
         $description = 'Payroll — ' . trim((string)$payroll['employee'])
             . ' (' . (string)$payroll['payroll_period'] . ')';
         $pdo->prepare(
@@ -747,7 +851,7 @@ if ($action === 'payroll_pay' && $method === 'POST') {
         )->execute([
             $payrollId,
             'HR',
-            (float)$payroll['net_salary'],
+            $amount,
             $today,
             $reference,
             'Completed',
@@ -767,7 +871,7 @@ if ($action === 'payroll_pay' && $method === 'POST') {
         )->execute([
             $accountId,
             $paymentMethod,
-            (float)$payroll['net_salary'],
+            $amount,
             $today,
             $reference,
             'Completed',
@@ -787,30 +891,34 @@ if ($action === 'payroll_pay' && $method === 'POST') {
             'Completed',
         ]);
 
-        // Mirror the payment into HR's own payroll row, so HR shows the payroll
-        // as Paid the next time it loads its data.
+        // Mirror the progress into HR's own payroll row so both modules agree:
+        // Partially Paid until the net pay is covered, then Paid.
         $pdo->prepare('UPDATE payroll SET status = ? WHERE payroll_id = ?')
-            ->execute(['Paid', $payrollId]);
+            ->execute([$fullyPaid ? 'Paid' : 'Partially Paid', $payrollId]);
         $pdo->commit();
         audit((int)$u['id'], $u['email'], $u['role'], 'payroll_pay', 'payroll', (int)$payrollId, $reference);
         // The receipt the Finance user sees (and can print) right after paying.
         respond([
             'ok' => true,
-            'message' => 'Payroll paid.',
+            'message' => $fullyPaid ? 'Payroll paid.' : 'Partial payroll payment recorded.',
             'receipt' => [
-                'payrollId'     => (int)$payrollId,
-                'transactionId' => $transactionId,
-                'paymentId'     => $paymentId,
-                'account'       => trim((string)($funding['account_name'] ?? '')),
-                'reference'     => $reference,
-                'date'          => $today,
-                'employee'      => trim((string)$payroll['employee']),
-                'department'    => (string)($payroll['department'] ?? ''),
-                'period'        => (string)$payroll['payroll_period'],
-                'gross'         => (float)$payroll['gross_salary'],
-                'deductions'    => (float)$payroll['deductions'],
-                'net'           => (float)$payroll['net_salary'],
-                'method'        => $paymentMethod,
+                'payrollId'       => (int)$payrollId,
+                'transactionId'   => $transactionId,
+                'paymentId'       => $paymentId,
+                'account'         => trim((string)($funding['account_name'] ?? '')),
+                'reference'       => $reference,
+                'date'            => $today,
+                'employee'        => trim((string)$payroll['employee']),
+                'department'      => (string)($payroll['department'] ?? ''),
+                'period'          => (string)$payroll['payroll_period'],
+                'gross'           => (float)$payroll['gross_salary'],
+                'deductions'      => (float)$payroll['deductions'],
+                'net'             => $netPay,
+                'amount'          => $amount,
+                'amountPaid'      => $amountPaid,
+                'remainingBalance'=> round(max(0, $netPay - $amountPaid), 2),
+                'fullyPaid'       => $fullyPaid,
+                'method'          => $paymentMethod,
             ],
         ]);
     } catch (DomainException $e) {
@@ -1361,11 +1469,16 @@ if ($action === 'state' && $method === 'POST') {
             $idRemap = [];       // old account_id => new account_id
             $fallbackNewId = null;
             foreach ($state['cashBank'] as $c) {
+                $accountName = (string)($c['account'] ?? '');
+                $accountType = (string)($c['type'] ?? 'Cash');
+                // Cash accounts never carry an account number; only banks do.
+                $isCash = stripos($accountName, 'cash') !== false || stripos($accountType, 'cash') !== false;
+                $accountNo = $isCash ? null : (trim((string)($c['accountNumber'] ?? $c['account_no'] ?? '')) ?: null);
                 $ins->execute([
-                    $c['account']                              ?? '',
-                    $c['type']                                 ?? 'Cash',
+                    $accountName,
+                    $accountType,
                     $c['bank_name']                            ?? null,
-                    trim((string)($c['accountNumber'] ?? $c['account_no'] ?? '')) ?: null,
+                    $accountNo,
                     // Recorded balance only: the balance shown on screen already
                     // includes the movements, so writing it back would count them twice.
                     (float)($c['openingBalance'] ?? $c['balance'] ?? 0),
@@ -1639,6 +1752,9 @@ if ($action === 'notifications' && $method === 'GET') {
         } elseif ($log['action'] === 'save' && $log['module'] === 'store') {
             $icon = '🏪'; $color = 'blue';
             $title = 'Store Settings Updated';
+        } elseif ($log['action'] === 'save' && $log['module'] === 'budget') {
+            $icon = '💰'; $color = 'green';
+            $title = 'Finance Budget Updated';
         } elseif ($log['action'] === 'profile_update' || $log['action'] === 'password_update') {
             $icon = '🔑'; $color = 'orange';
             $title = $log['action'] === 'password_update' ? 'Password Changed' : 'Profile Updated';
@@ -1678,6 +1794,7 @@ if ($action === 'notifications' && $method === 'GET') {
         } else {
             $page = match ((string)$log['module']) {
                 'quotation'             => 'quotations',
+                'budget'                => 'paymentManagement',
                 'accounts_receivable'   => 'receivables',
                 'account'               => 'chartAccounts',
                 'financial_transactions'=> 'financialTransactions',
@@ -1865,10 +1982,179 @@ function quotationDisplayStatus(?array $sub): string
     return 'Pending';
 }
 
+// ---------- FINANCE BUDGET ----------
+// Singleton settings row in finance_hr. Quotation reads the same summary so
+// Procurement's unused rfqs.available_budget is never treated as the source.
+function financeBudgetRow(PDO $pdo): array
+{
+    $stmt = $pdo->query('SELECT total_budget, updated_at, updated_by FROM finance_budget WHERE id = 1 LIMIT 1');
+    $row = $stmt->fetch();
+    if (!$row) {
+        return ['total' => 0.0, 'updatedAt' => null, 'updatedBy' => null];
+    }
+    return [
+        'total'     => round((float)$row['total_budget'], 2),
+        'updatedAt' => $row['updated_at'],
+        'updatedBy' => $row['updated_by'],
+    ];
+}
+
+// Compute budget usage from actual Finance numbers. Approved quotation
+// commitments and paid AP are de-duplicated by RFQ/PO so the same settlement
+// is never subtracted twice.
+function financeBudgetSpend(PDO $fdb, PDO $qdb): array
+{
+    $poSelect = '(SELECT rfq_id, MAX(total_amount) AS total_amount, MIN(po_number) AS po_number FROM purchase_orders GROUP BY rfq_id)';
+
+    $approvedRows = $qdb->query(
+        'SELECT f.rfq_id,
+                COALESCE(f.submitted_quote_total, q.total_amount, po.total_amount, 0) AS amount,
+                po.po_number
+         FROM procurement_finance_quotes f
+         LEFT JOIN rfq_quotes q ON q.id = f.quote_id
+         LEFT JOIN ' . $poSelect . ' po ON po.rfq_id = f.rfq_id
+         WHERE LOWER(f.review_status) = \'approved\''
+    )->fetchAll();
+
+    $directRows = $qdb->query(
+        'SELECT a.rfq_id,
+                COALESCE(po.total_amount,
+                         (SELECT MAX(q2.total_amount) FROM rfq_quotes q2 WHERE q2.rfq_id = a.rfq_id),
+                         0) AS amount,
+                po.po_number
+         FROM procurement_finance_rfq_approvals a
+         LEFT JOIN ' . $poSelect . ' po ON po.rfq_id = a.rfq_id
+         WHERE LOWER(a.decision) = \'approved\''
+    )->fetchAll();
+
+    $approvedByRfq = [];
+    $approvedByPo = [];
+    $addApproval = static function (array $row) use (&$approvedByRfq, &$approvedByPo): void {
+        $rfqId = (int)($row['rfq_id'] ?? 0);
+        $amount = max(0.0, (float)($row['amount'] ?? 0));
+        if ($rfqId > 0) {
+            $approvedByRfq[$rfqId] = max($approvedByRfq[$rfqId] ?? 0.0, $amount);
+        }
+        $poKey = strtoupper(trim((string)($row['po_number'] ?? '')));
+        if ($poKey !== '') {
+            $approvedByPo[$poKey] = max($approvedByPo[$poKey] ?? 0.0, $amount);
+        }
+    };
+
+    foreach ($approvedRows as $row) $addApproval($row);
+    foreach ($directRows as $row) {
+        // Direct approvals have no submission row; skip RFQs already counted.
+        if (!isset($approvedByRfq[(int)($row['rfq_id'] ?? 0)])) $addApproval($row);
+    }
+
+    $paidRows = $fdb->query(
+        'SELECT ap_id,
+                COALESCE(NULLIF(po_number, \'\'), NULLIF(invoice_no, \'\'), CONCAT(\'AP-\', ap_id)) AS spend_key,
+                amount
+         FROM accounts_payable
+         WHERE LOWER(COALESCE(status, \'\')) = \'paid\''
+    )->fetchAll();
+
+    $apByKey = [];
+    foreach ($paidRows as $row) {
+        $key = strtoupper(trim((string)($row['spend_key'] ?? '')));
+        if ($key === '') continue;
+        $apByKey[$key] = ($apByKey[$key] ?? 0.0) + max(0.0, (float)($row['amount'] ?? 0));
+    }
+
+    $approved = array_sum($approvedByRfq);
+    $paidRaw = array_sum($apByKey);
+    $additionalPaid = 0.0;
+    foreach ($apByKey as $key => $amount) {
+        $covered = $approvedByPo[$key] ?? 0.0;
+        $additionalPaid += max(0.0, $amount - $covered);
+    }
+
+    return [
+        'approved' => round($approved, 2),
+        'paid'     => round($paidRaw, 2),
+        'overlap'  => round(max(0.0, $paidRaw - $additionalPaid), 2),
+        'used'     => round($approved + $additionalPaid, 2),
+    ];
+}
+
+function financeBudgetSummary(): array
+{
+    $fdb = db();
+    $row = financeBudgetRow($fdb);
+    $spend = financeBudgetSpend($fdb, quotationDb());
+
+    return [
+        'total'     => $row['total'],
+        'approved'  => $spend['approved'],
+        'paid'      => $spend['paid'],
+        'overlap'   => $spend['overlap'],
+        'used'      => $spend['used'],
+        'available' => round($row['total'] - $spend['used'], 2),
+        'updatedAt' => $row['updatedAt'],
+        'updatedBy' => $row['updatedBy'],
+    ];
+}
+
+if ($action === 'budget.get' && $method === 'GET') {
+    requireUser();
+    try {
+        respond(['ok' => true, 'budget' => financeBudgetSummary()]);
+    } catch (Throwable $e) {
+        error_log('budget.get: ' . $e->getMessage());
+        respond(['ok' => false, 'message' => 'Unable to load the Finance budget — ' . $e->getMessage()], 500);
+    }
+}
+
+if ($action === 'budget.save' && $method === 'POST') {
+    $u = requireUser();
+    if (!isFinanceAdmin($u)) {
+        respond(['ok' => false, 'message' => 'Only Finance Administrators can update the budget.'], 403);
+    }
+    $b = requestBody();
+    $raw = $b['totalBudget'] ?? null;
+    if (is_array($raw)) {
+        respond(['ok' => false, 'message' => 'Invalid budget amount.'], 422);
+    }
+    $amount = filter_var($raw, FILTER_VALIDATE_FLOAT);
+    if ($amount === false || !is_finite($amount) || $amount < 0) {
+        respond(['ok' => false, 'message' => 'Enter a valid budget amount of zero or more.'], 422);
+    }
+    $amount = round($amount, 2);
+
+    try {
+        $stmt = db()->prepare(
+            'INSERT INTO finance_budget (id, total_budget, updated_at, updated_by)
+             VALUES (1, :amount, NOW(), :updated_by)
+             ON DUPLICATE KEY UPDATE
+                total_budget = VALUES(total_budget),
+                updated_at = NOW(),
+                updated_by = VALUES(updated_by)'
+        );
+        $stmt->execute([
+            ':amount'     => $amount,
+            ':updated_by' => (string)($u['email'] ?? 'unknown'),
+        ]);
+
+        audit((int)($u['id'] ?? 0), (string)($u['email'] ?? ''), (string)($u['role'] ?? ''),
+              'save', 'budget', 1, 'Set Finance total budget to PHP ' . number_format($amount, 2));
+
+        respond([
+            'ok'      => true,
+            'message' => 'Finance budget saved.',
+            'budget'  => financeBudgetSummary(),
+        ]);
+    } catch (Throwable $e) {
+        error_log('budget.save: ' . $e->getMessage());
+        respond(['ok' => false, 'message' => 'Failed to save the Finance budget — ' . $e->getMessage()], 500);
+    }
+}
+
 if ($action === 'quotations.get' && $method === 'GET') {
     requireUser();
     try {
         $qdb = quotationDb();
+        $budget = financeBudgetSummary();
         $rows = $qdb->query(
             'SELECT r.id AS rfq_id, r.rfq_number, r.priority, r.available_budget,
                     DATE(r.created_at) AS requested_date,
@@ -1913,8 +2199,9 @@ if ($action === 'quotations.get' && $method === 'GET') {
             $row['estimated_cost'] = $row['submitted_quote_total'] !== null
                 ? (float)$row['submitted_quote_total']
                 : ($row['quote_total'] !== null ? (float)$row['quote_total'] : null);
-            $row['available_budget'] = $row['available_budget'] !== null
-                ? (float)$row['available_budget'] : null;
+            // Quotation's Available budget is the global Finance figure, not
+            // the unused per-RFQ value stored by Procurement.
+            $row['available_budget'] = $budget['available'];
             $row['items'] = [];
             if (!empty($row['quote_id'])) {
                 $itemStmt->execute([(int)$row['quote_id']]);
@@ -1922,7 +2209,7 @@ if ($action === 'quotations.get' && $method === 'GET') {
             }
         }
         unset($row);
-        respond(['ok' => true, 'quotations' => $rows]);
+        respond(['ok' => true, 'quotations' => $rows, 'budget' => $budget]);
     } catch (Throwable $e) {
         error_log('quotations.get: ' . $e->getMessage());
         respond(['ok' => false,

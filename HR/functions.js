@@ -529,6 +529,9 @@ document.addEventListener('DOMContentLoaded', () => {
         : dept === 'Procurement' ? ['Buyer', 'Manager']
         : dept === 'Production' ? ['Staff', 'Supervisor']
         : ['Staff', 'Admin'];
+    // Any Admin position (HR Admin, Finance Admin, plain Admin, etc.) gets
+    // ₱25,000; every other role in every department gets ₱15,000.
+    const salaryForPosition = (position) => /admin/i.test(String(position || '')) ? 25000 : 15000;
 
     // Only HR Admin and HR Manager manage HR records. HR Staff and Payroll
     // Officer are non-admin positions.
@@ -538,6 +541,16 @@ document.addEventListener('DOMContentLoaded', () => {
             && (HR_ADMIN_POSITIONS.includes(activeUser?.position)
                 || String(activeUser?.position || '').toLowerCase() === 'admin'));
     const canManageRecords = () => isHrAdmin();
+
+    /* User Permission is narrower than general HR admin rights: HR Manager can
+       manage HR records, but only HR Admin may see/change page permissions.
+       Legacy Administrator/admin aliases keep access. */
+    const canManageUserPermissions = () => {
+        if (String(activeUser?.role || '').trim().toLowerCase() === 'administrator') return true;
+        const dept = String(activeUser?.department || '').trim().toLowerCase();
+        const pos  = String(activeUser?.position || '').trim();
+        return dept === 'hr' && (pos === 'HR Admin' || pos.toLowerCase() === 'admin');
+    };
 
     let pageAccessCache = null;
     async function loadPageAccess() {
@@ -557,7 +570,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.nav-item[data-page]').forEach(item => {
             const key = item.dataset.page;
             let visible = canAccessPage(key);
-            if (key === 'pageAccess') visible = visible && isHrAdmin();
+            if (key === 'pageAccess') visible = visible && canManageUserPermissions();
             item.style.display = visible ? '' : 'none';
             if (!visible) item.classList.remove('active');
         });
@@ -1274,8 +1287,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let pendingPage = null;
 
     function renderPage(page) {
-        if (page === 'pageAccess' && !isHrAdmin()) {
-            confirmDialog({ title: 'Access Restricted', message: 'This page is only available to HR Administrators.', confirmLabel: 'OK', danger: true });
+        if (page === 'pageAccess' && !canManageUserPermissions()) {
+            confirmDialog({ title: 'Access Restricted', message: 'This page is only available to the HR Admin.', confirmLabel: 'OK', danger: true });
             page = 'dashboard';
         }
         if (page !== 'logout' && !canAccessPage(page)) {
@@ -2354,6 +2367,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <ul class="custom-filter-menu">
                                 <li data-value="">All</li>
                                 <li data-value="Paid">Paid</li>
+                                <li data-value="Partially Paid">Partially Paid</li>
                                 <li data-value="Pending">Pending</li>
                                 <li data-value="Processing">Processing</li>
                                 <li data-value="On Hold">On Hold</li>
@@ -2419,6 +2433,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function statusClassForPayroll(status) {
         const s = String(status || '').toLowerCase();
         if (s === 'paid')       return 'is-paid';
+        if (s === 'partially paid') return 'is-fulfilling';
         if (s === 'processing') return 'is-fulfilling';
         if (s === 'pending')    return 'is-fulfilling';
         if (s === 'on hold' || s === 'overdue') return 'is-overdue';
@@ -2913,6 +2928,25 @@ document.addEventListener('DOMContentLoaded', () => {
         if (s === 'pending')  return 'is-fulfilling';
         if (s === 'rejected') return 'is-overdue';
         return 'is-pending';
+    }
+    // Keep the Position filter in step with the Department filter. HR/Finance
+    // and the operational departments each have their own role sets, so picking
+    // HR must never leave Finance or warehouse positions in the dropdown.
+    function syncAmPositionOptions() {
+        const deptSel = document.getElementById('amDept');
+        const posSel = document.getElementById('amRole');
+        if (!deptSel || !posSel) return;
+        const roles = deptSel.value ? positionOptionsFor(deptSel.value) : ALL_POSITIONS;
+        const current = posSel.value;
+        const changed = [...posSel.options].some((o, i) => (i === 0 ? o.value !== '' : o.value !== roles[i - 1]))
+            || posSel.options.length !== roles.length + 1;
+        if (changed) {
+            posSel.innerHTML = `<option value="">All Positions</option>` + roles.map(r => `<option>${escapeHtml(r)}</option>`).join('');
+            posSel.value = current === '' || roles.includes(current) ? current : '';
+        }
+        // Rebuild the custom searchable dropdown because it snapshots options
+        // when it is created; a bare innerHTML swap would leave a stale list.
+        refreshUpgradedSelect(posSel);
     }
     function buildAccountManagement() {
         return `
@@ -4255,7 +4289,7 @@ document.addEventListener('DOMContentLoaded', () => {
         { page: 'contribution', icon: GUIDE_ICON('<path d="M12 3 3 7v5c0 5 3.8 8.4 9 9 5.2-.6 9-4 9-9V7z"/><path d="m9 12 2 2 4-4"/>'), title: 'Contribution', text: 'SSS, PhilHealth, and Pag-IBIG shares.' },
         { page: '13thmonth', icon: GUIDE_ICON('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 14h3"/>'), title: '13th Month Pay', text: 'Year-end bonus records.' },
         { page: 'accountManagement', icon: GUIDE_ICON('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), title: 'Account Management', text: 'User accounts and password resets.' },
-        { page: 'pageAccess', icon: GUIDE_ICON('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'), title: 'User Permission', text: 'Control which pages each user sees.' },
+        { page: 'pageAccess', icon: GUIDE_ICON('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'), title: 'User Permission', text: 'HR Admin only — control which pages each user sees.' },
         { page: 'notifications', icon: GUIDE_ICON('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>'), title: 'Notifications', text: 'Updates from across the HR team.' }
     ];
 
@@ -4267,11 +4301,11 @@ document.addEventListener('DOMContentLoaded', () => {
         { q: 'Why is there no Delete action on payroll?', a: 'Payroll rows are view-only to protect payroll history. Use View to inspect a record.' },
         { q: 'Where do contributions come from?', a: 'SSS, PhilHealth, and Pag-IBIG contributions are derived from payroll records. Open Contribution to review the employer and employee shares per employee and period.' },
         { q: 'What is 13th Month Pay?', a: 'It is the total basic salary earned for the year divided by 12, payable on or before December 24. Open 13th Month Pay to review the records.' },
-        { q: 'How do I control who sees which page?', a: 'Open User Permission (administrators only). Check or uncheck a page for a user. The sidebar updates for that user the next time they load the system — this also controls Finance pages.' },
+        { q: 'How do I control who sees which page?', a: 'Open User Permission (HR Admin only). Check or uncheck a page for a user. The sidebar updates for that user the next time they load the system — this also controls Finance pages.' },
         { q: 'How do I reset someone’s password?', a: 'Open Account Management and use Reset password. The employee will need the new password to sign in.' },
         { q: 'How do I find a record quickly?', a: 'Every search bar accepts names and any ID form, including Employee ID. Tables are paginated — use the numbered buttons at the bottom to move between pages.' },
         { q: 'Who changed an employee record?', a: 'Open Audit Trail. It lists who changed what and when, and it is also the source of the notification bell.' },
-        { q: 'A page is missing from my sidebar. What do I do?', a: 'An HR Administrator controls page visibility in User Permission. Ask them to grant you access to the page you need.' },
+        { q: 'A page is missing from my sidebar. What do I do?', a: 'The HR Admin controls page visibility in User Permission. Ask them to grant you access to the page you need.' },
         { q: 'I forgot my password. Who can reset it?', a: 'Ask another HR Administrator to reset it from Account Management. You will need the new password to sign in again.' }
     ];
 
@@ -4710,10 +4744,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (page === 'accountManagement') {
             upgradeSelectsIn(document.querySelector('.coa-card[data-upgrade-selects]'));
+            syncAmPositionOptions();
             loadAccountManagement();
             const amResetPage = () => { amCurrentPage = 1; renderAccountManagementRows(); };
             $('#amSearch')?.addEventListener('input', throttle(guard(amResetPage), 100));
-            $('#amDept')?.addEventListener('change', throttle(guard(amResetPage), 100));
+            $('#amDept')?.addEventListener('change', throttle(guard(() => { syncAmPositionOptions(); amResetPage(); }), 100));
             $('#amRole')?.addEventListener('change', throttle(guard(amResetPage), 100));
             $('#amStatus')?.addEventListener('change', throttle(guard(amResetPage), 100));
             $('#amPagination')?.addEventListener('click', throttle(guard((event) => {
@@ -4879,7 +4914,7 @@ document.addEventListener('DOMContentLoaded', () => {
             $$('.guide-link[data-goto-page]').forEach(card => {
                 const target = card.dataset.gotoPage;
                 const allowed = !!pages[target] && canAccessPage(target)
-                    && (target !== 'pageAccess' || isHrAdmin());
+                    && (target !== 'pageAccess' || canManageUserPermissions());
                 if (!allowed) {
                     card.style.display = 'none';
                     return;
@@ -5266,7 +5301,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <option value="On Leave" ${e.status === 'On Leave' ? 'selected' : ''}>On Leave</option>
                             <option value="Terminated" ${e.status === 'Terminated' ? 'selected' : ''}>Terminated</option>
                         </select></div>
-                        <div class="split-field"><label for="f-salary">Opening Balance <em class="optional-hint">(basic monthly salary, ₱)</em> <b class="req">*</b></label><input type="number" id="f-salary" name="salary" min="0" step="500" value="${e.salary}" required /><span class="error-text">Please enter a valid salary.</span></div>
+                        <div class="split-field"><label for="f-salary">Opening Balance <em class="optional-hint">(basic monthly salary, ₱)</em> <b class="req">*</b></label><input type="number" id="f-salary" name="salary" min="0" step="500" value="${isEdit ? escapeHtml(e.salary) : salaryForPosition(e.position)}" required /><span class="error-text">Please enter a valid salary.</span></div>
                                 </div>
                             </section>
                             <div class="split-actions">
@@ -5283,12 +5318,18 @@ document.addEventListener('DOMContentLoaded', () => {
         // Department drives the position options here, as in Add Account.
         const empDeptSel = document.getElementById('f-dept');
         const empPosSel = document.getElementById('f-position');
+        const empSalaryInput = document.getElementById('f-salary');
+        const applySalaryForPosition = () => {
+            if (empSalaryInput && empPosSel) empSalaryInput.value = salaryForPosition(empPosSel.value);
+        };
+        empPosSel?.addEventListener('change', applySalaryForPosition);
         empDeptSel?.addEventListener('change', () => {
             if (!empPosSel) return;
             const opts = positionOptionsFor(empDeptSel.value || 'HR');
-            const current = empPosSel.value;
-            empPosSel.innerHTML = opts.map(p => `<option ${p === current ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('');
+            const previous = empPosSel.value;
+            empPosSel.innerHTML = opts.map(p => `<option ${p === previous ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('');
             refreshUpgradedSelect(empPosSel);
+            if (empPosSel.value !== previous) applySalaryForPosition();
         });
     }
     function openCreateAccountForm(prefill = {}) {
@@ -5463,10 +5504,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // actually created. "Return to Form" reopens the Add Account modal with
     // the same values; "Confirm & Create" posts to users.create.
     function openCreateAccountVerify(data) {
+        const position = data.position || 'Staff';
+        const salary = salaryForPosition(position);
         const rows = [
             ['Full Name',   String(data.fullName).trim()],
-            ['Position',    data.position || 'Staff'],
+            ['Position',    position],
             ['Department',  data.department || 'HR'],
+            ['Basic Salary', `₱${salary.toLocaleString('en-PH')}`],
             ['Email',       String(data.email).trim()],
             ['Phone',       String(data.phone || '').trim() || '—'],
             ['Date Joined', data.joined || todayDateString()],
@@ -5485,9 +5529,9 @@ document.addEventListener('DOMContentLoaded', () => {
                                 fullName:        String(data.fullName).trim(),
                                 email:           String(data.email).trim(),
                                 phone:           String(data.phone || '').trim(),
-                                position:        data.position || 'Staff',
+                                position:        position,
                                 department:      data.department || 'HR',
-                                salary:          0,
+                                salary:          salary,
                                 status:          'Active',
                                 joined:          data.joined || todayDateString(),
                                 password:        data.password,
@@ -6410,8 +6454,8 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => { item.dataset.busy = 'false'; }, 220);
         $$('.nav-item').forEach(link => link.classList.remove('active'));
         const page = item.dataset.page || 'dashboard';
-        if (page === 'pageAccess' && !isHrAdmin()) {
-            confirmDialog({ title: 'Access Restricted', message: 'This page is only available to HR Administrators.', confirmLabel: 'OK', danger: true });
+        if (page === 'pageAccess' && !canManageUserPermissions()) {
+            confirmDialog({ title: 'Access Restricted', message: 'This page is only available to the HR Admin.', confirmLabel: 'OK', danger: true });
             const dashLink = document.querySelector('.nav-item[data-page="dashboard"]');
             if (dashLink) dashLink.classList.add('active');
             renderPage('dashboard');

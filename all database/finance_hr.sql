@@ -1057,6 +1057,27 @@ INSERT INTO `expenses` (`expense_id`, `department_id`, `expense_category`, `amou
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `finance_budget`
+--
+
+CREATE TABLE `finance_budget` (
+  `id` tinyint(3) UNSIGNED NOT NULL,
+  `total_budget` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `updated_by` varchar(100) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `finance_budget`
+--
+
+INSERT INTO `finance_budget` (`id`, `total_budget`, `updated_at`, `updated_by`) VALUES
+(1, 0.00, NOW(), 'system');
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `finance_procurement_invoice_inbox`
 --
 

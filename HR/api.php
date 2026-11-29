@@ -57,6 +57,18 @@ function isHrAdmin(array $u): bool
     return false;
 }
 
+/* User Permission is stricter than general HR admin rights. HR Manager can
+   manage HR records but must not see or change page permissions; only HR Admin
+   (and legacy Administrator/admin aliases) may do that. */
+function isHrPageAccessAdmin(array $u): bool
+{
+    $role = strtolower((string)($u['role'] ?? ''));
+    $dept = strtolower((string)($u['department'] ?? ''));
+    $pos  = strtolower((string)($u['position'] ?? ''));
+    if ($role === 'administrator') return true;
+    return $dept === 'hr' && in_array($pos, ['admin', 'hr admin'], true);
+}
+
 /**
  * Departments are stored as INT (FK to departments.department_id).
  * Match string names to IDs per the seed data in the SQL:
@@ -195,14 +207,17 @@ function loadState(): array
                 p.gross_salary AS gross,
                 p.deductions,
                 p.net_salary AS net,
-                CASE WHEN EXISTS (
-                         SELECT 1 FROM financial_transactions ft
-                          WHERE ft.payroll_id = p.payroll_id
-                            AND LOWER(TRIM(COALESCE(ft.status, ''))) IN ('completed', 'paid', 'approved')
-                     ) THEN 'Paid'
+                CASE WHEN p.net_salary > 0 AND COALESCE(ps.paid, 0) + 0.005 >= p.net_salary THEN 'Paid'
+                     WHEN COALESCE(ps.paid, 0) > 0 THEN 'Partially Paid'
                      ELSE p.status END AS status,
                 p.created_at
          FROM payroll p
+         LEFT JOIN (
+             SELECT payroll_id, SUM(amount) AS paid
+               FROM financial_transactions
+              WHERE LOWER(TRIM(COALESCE(status, ''))) IN ('completed', 'paid', 'approved')
+              GROUP BY payroll_id
+         ) ps ON ps.payroll_id = p.payroll_id
          ORDER BY p.created_at DESC"
     )->fetchAll();
 
@@ -704,14 +719,21 @@ if ($action === 'state' && $method === 'POST') {
             'UPDATE financial_transactions SET payroll_id = ? WHERE reference_no = ?'
         );
         foreach ($pdo->query(
-            "SELECT p.employee_id, p.payroll_period, ft.reference_no
+            "SELECT p.employee_id, p.payroll_period, p.net_salary,
+                    COALESCE(SUM(ft.amount), 0) AS paid_amount,
+                    GROUP_CONCAT(ft.reference_no ORDER BY ft.transaction_id SEPARATOR '||') AS references
                FROM payroll p
                JOIN financial_transactions ft ON ft.payroll_id = p.payroll_id
-              WHERE LOWER(TRIM(COALESCE(ft.status, ''))) IN ('completed', 'paid', 'approved')",
+              WHERE LOWER(TRIM(COALESCE(ft.status, ''))) IN ('completed', 'paid', 'approved')
+              GROUP BY p.employee_id, p.payroll_period, p.net_salary",
             PDO::FETCH_ASSOC
         )->fetchAll() as $paidRow) {
             $paidKey = strtolower(trim((string)(int)$paidRow['employee_id'] . '|' . (string)$paidRow['payroll_period']));
-            $paidPayrolls[$paidKey][] = (string)$paidRow['reference_no'];
+            $paidPayrolls[$paidKey] = [
+                'paid' => (float)($paidRow['paid_amount'] ?? 0),
+                'net'  => (float)($paidRow['net_salary'] ?? 0),
+                'refs' => array_values(array_filter(explode('||', (string)($paidRow['references'] ?? '')))),
+            ];
         }
         // Order matters because of FKs:
         // payroll_deductions → payroll → employees
@@ -928,10 +950,15 @@ if ($action === 'state' && $method === 'POST') {
                 $period = $p['payroll_period'] ?? $p['cycle'] ?? '';
 
                 if ($isIntId) {
-                    // A payroll Finance already paid stays Paid, even when the
-                    // browser still holds the old status.
+                    // A payroll Finance has paid stays Paid or Partially Paid,
+                    // depending on the total recorded against its net pay.
                     $paidKey = strtolower(trim((string)(int)($p['empId'] ?? 0) . '|' . $period));
-                    $status = isset($paidPayrolls[$paidKey]) ? 'Paid' : ($p['status'] ?? 'Pending');
+                    $progress = $paidPayrolls[$paidKey] ?? null;
+                    $status = $progress
+                        ? ((float)($progress['net'] ?? 0) > 0
+                            && (float)($progress['paid'] ?? 0) + 0.005 >= (float)($progress['net'] ?? 0)
+                                ? 'Paid' : 'Partially Paid')
+                        : ($p['status'] ?? 'Pending');
                     $ins->execute([
                         (int)($p['empId'] ?? 0),
                         $period,
@@ -943,9 +970,9 @@ if ($action === 'state' && $method === 'POST') {
                         $net,
                         $status,
                     ]);
-                    if (isset($paidPayrolls[$paidKey])) {
+                    if ($progress) {
                         $newPayrollId = (int)$pdo->lastInsertId();
-                        foreach ($paidPayrolls[$paidKey] as $paymentRef) {
+                        foreach ($progress['refs'] as $paymentRef) {
                             $relinkPayment->execute([$newPayrollId, $paymentRef]);
                         }
                     }
@@ -1230,20 +1257,22 @@ if ($action === 'users.resetPassword' && $method === 'POST') {
 
 // ---------- USERS.CREATE ----------
 // Create an employee AND an account in a single transaction.
-// Everything (name, department, salary, login credentials) comes from the client.
+// Name, department, position and login credentials come from the client;
+// salary is derived from the position (Admin = ₱25,000, others = ₱15,000).
 if ($action === 'users.create' && $method === 'POST') {
     $u = requireUser();
     if (!isHrAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
 
     $b = requestBody();
 
-    // Employee fields
+    // Employee fields. Salary is derived from the position: every Admin role
+    // (in any department) gets ₱25,000; all other roles get ₱15,000.
     $fullName   = trim((string)($b['fullName'] ?? ''));
     $email      = strtolower(trim((string)($b['email'] ?? '')));
     $phone      = trim((string)($b['phone'] ?? ''));
     $position   = trim((string)($b['position'] ?? 'HR Admin'));
     $department = trim((string)($b['department'] ?? 'HR'));
-    $salary     = (float)($b['salary'] ?? 0);
+    $salary     = stripos($position, 'admin') !== false ? 25000.0 : 15000.0;
     $status     = trim((string)($b['status'] ?? 'Active'));
     $joined     = trim((string)($b['joined'] ?? date('Y-m-d')));
 
@@ -1527,7 +1556,7 @@ if ($action === 'notifications.markRead' && $method === 'POST') {
 if ($action === 'access.get' && $method === 'GET') {
     $u = requireUser();
     $targetId = (int)($_GET['userId'] ?? $u['id']);
-    if (!isHrAdmin($u) && $targetId !== (int)$u['id']) {
+    if (!isHrPageAccessAdmin($u) && $targetId !== (int)$u['id']) {
         respond(['ok' => false, 'message' => 'Forbidden.'], 403);
     }
     // Stored page permissions (user_page_access table). Empty map = no
@@ -1543,7 +1572,8 @@ if ($action === 'access.get' && $method === 'GET') {
 
 // ---------- PAGE ACCESS catalog ----------
 if ($action === 'access.catalog' && $method === 'GET') {
-    requireUser();
+    $u = requireUser();
+    if (!isHrPageAccessAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
     respond(['ok' => true, 'catalog' => [
         'HR' => [
             'label' => 'HR',
@@ -1616,7 +1646,7 @@ if ($action === 'access.catalog' && $method === 'GET') {
 // ---------- PAGE ACCESS save ----------
 if ($action === 'access.save' && $method === 'POST') {
     $u = requireUser();
-    if (!isHrAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
+    if (!isHrPageAccessAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
     $b = requestBody();
     $userId = (int)($b['userId'] ?? 0);
     $access = $b['access'] ?? null;
@@ -1631,7 +1661,7 @@ if ($action === 'access.save' && $method === 'POST') {
 // ---------- PAGE ACCESS bulk ----------
 if ($action === 'access.bulk' && $method === 'POST') {
     $u = requireUser();
-    if (!isHrAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
+    if (!isHrPageAccessAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
     $b = requestBody();
     $position   = trim((string)($b['position'] ?? ''));
     $department = trim((string)($b['department'] ?? ''));
@@ -1677,7 +1707,8 @@ if ($action === 'access.bulk' && $method === 'POST') {
 
 // ---------- PAGE ACCESS defaults read ----------
 if ($action === 'access.defaults' && $method === 'GET') {
-    requireUser();
+    $u = requireUser();
+    if (!isHrPageAccessAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
     $department = trim((string)($_GET['department'] ?? ''));
     $position   = trim((string)($_GET['position'] ?? ''));
     if ($department === '') respond(['ok' => true, 'access' => new stdClass()]);

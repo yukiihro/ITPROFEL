@@ -41,11 +41,14 @@ try {
     if (strlen($remarks) > 5000) {
         managerSendJson(422, ['success' => false, 'message' => 'Remarks must not exceed 5,000 characters.']);
     }
+    if ($decision === 'reject' && $remarks === '') {
+        managerSendJson(422, ['success' => false, 'message' => 'A rejection reason is required.']);
+    }
     $conn->begin_transaction();
     $transactionStarted = true;
 
     $lockStmt = $conn->prepare(
-        "SELECT id, created_by, status FROM purchase_requisitions WHERE id = ? LIMIT 1 FOR UPDATE"
+        "SELECT id, pr_number, created_by, status FROM purchase_requisitions WHERE id = ? LIMIT 1 FOR UPDATE"
     );
     $lockStmt->bind_param('i', $requestId);
     $lockStmt->execute();
@@ -84,6 +87,10 @@ try {
 
     // Durable Inventory event queued within the approved PR transaction.
     $inventoryQueueId = $newStatus === 'approved' ? uniInventoryQueuePr($conn,(int)$requestId) : 0;
+    require_once __DIR__ . '/procurement-audit-decision.php';
+    $auditReference = (string)$existing['pr_number'];
+    procurementAuditLog($conn, $manager, 'Purchase Request', ucfirst($newStatus), $auditReference,
+        uniAuditDecisionDescription('Purchase Request', $auditReference, $newStatus, $remarks));
     $conn->commit();
     $transactionStarted = false;
     $inventorySynced = false;

@@ -224,6 +224,8 @@ try {
         $whLocation,$recipientName,$recipientGmail,$expectedDays,$expectedReceiveDate,$originalRemarks);
     $meta->execute();
     $meta->close();
+    require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $buyer, 'Material Request', 'Converted to PR', $number, "Material Request {$number} converted to Purchase Request {$prNumber}.");
     $conn->commit();
     $transaction = false;
     respond(201, [

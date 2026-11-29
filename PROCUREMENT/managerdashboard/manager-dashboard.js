@@ -59,12 +59,13 @@ $("welcomeText").textContent = "Welcome Manager!";
     const axisMax = niceAxisCeiling(Math.max(...values));
     const year = Number(monthly?.year) || new Date().getFullYear();
     $("chartYear").textContent = String(year);
-    $("monthlyAmount").textContent = `${number(monthly?.current_month_count)} successful purchase(s) this month`;
+    $("monthlyAmount").textContent = `${number(monthly?.current_month_count)} successful purchase(s) ${UniManagerPeriod.active ? "in selected period" : "this month"}`;
     $("monthlyBasis").textContent = "One Purchase Order counted once after an approved / posted / paid / completed invoice";
     const change = monthly?.change_from_previous_month_pct;
     const delta = $("monthlyChange");
     delta.className = "monthly-change";
-    if (change === null || change === undefined) delta.textContent = "No prior-month comparison";
+    if (UniManagerPeriod.active) delta.textContent = UniManagerPeriod.description();
+    else if (change === null || change === undefined) delta.textContent = "No prior-month comparison";
     else {
       const diff = Number(change);
       delta.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}% vs last month`;
@@ -155,7 +156,7 @@ $("welcomeText").textContent = "Welcome Manager!";
   $("signOutButton").addEventListener("click", () => toast("Sign-out is managed by the HR login module; no Procurement logout action has been configured."));
   document.querySelectorAll("[data-soon]").forEach(b=>b.addEventListener("click",()=>toast(`${b.dataset.soon} is not connected yet.`)));
   async function loadDashboard() {
-    const response=await fetch("../database/get-manager-dashboard.php", {method:"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
+    const response=await fetch(UniManagerPeriod.api("../database/get-manager-dashboard.php"), {method:"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
     let data;
     try {data=await response.json();} catch {throw new Error(`Unable to read dashboard response (HTTP ${response.status}).`);}
     if(!response.ok || !data.success) throw new Error(data.message || `HTTP ${response.status}`);

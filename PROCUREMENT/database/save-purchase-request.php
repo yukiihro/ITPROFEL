@@ -379,6 +379,10 @@ try {
         );
     }
 
+    if ($status === 'draft') {
+        procurementAuditLog($conn, $buyer, 'Purchase Request', 'Draft Saved', $requestNumber,
+            "Purchase Request {$requestNumber} draft saved.");
+    }
     $conn->commit();
     $transactionStarted = false;
 

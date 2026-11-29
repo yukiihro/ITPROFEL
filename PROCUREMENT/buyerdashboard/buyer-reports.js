@@ -164,13 +164,12 @@ const initial = "B";
   $("reportYear").addEventListener("change",()=>{state.year=Number($("reportYear").value)||thisYear;load();});
   $("notificationButton").addEventListener("click",()=>toast("Buyer notifications are not connected yet."));
   $("signOutButton").addEventListener("click",()=>toast("Sign-out is handled by HR Universal Login."));
-  $("exportPdf").addEventListener("click",()=>{if(!state.data){toast("Load the report before exporting.");return;}window.print();});
-  function csvCell(v){let s=String(v??"");if(/^[\s]*[=+@\-]/.test(s))s="'"+s;return `"${s.replace(/"/g,'""')}"`;}
-  $("exportExcel").addEventListener("click",()=>{
+  function previewReport(kind) {
+    if(state.loading){toast("Wait until the selected report has loaded.");return;}
     const d=state.data;if(!d){toast("Load the report before exporting.");return;}
     const s=d.summary||{};
     const rows=[
-      ["UNIPROCUR BUYER REPORTS"],["Year",state.year],["Quarter",state.quarter||"Full year"],
+      ["UNIPROCUR BUYER REPORTS"],["Year",state.year],["Period",["Full year","Jan-Mar","Apr-Jun","Jul-Sep","Oct-Dec"][state.quarter]],
       ["Basis", "Approved PO commitments; not Finance-confirmed spending or payments"],[],
       ["SUMMARY","VALUE"],
       ["Total Approved PO Value",s.total_approved_value],
@@ -180,13 +179,11 @@ const initial = "B";
       ["MONTH","APPROVED PO VALUE (PHP)"],...months.map((m,i)=>[`${m} ${state.year}`,Number(d.monthly?.[i]||0)]),[],
       ["CATEGORIES","APPROVED PO ITEM VALUE (PHP)"],...(d.categories||[]).map(x=>[x.name,x.amount]),[],
       ["SUPPLIERS","APPROVED PO VALUE (PHP)","APPROVED ORDERS"],...(d.suppliers||[]).map(x=>[x.supplier_name,x.amount,x.total_orders]),[],
-      ["HIGH-VALUE TRANSACTIONS","PO","SUPPLIER","ITEMS","VALUE (PHP)"],...(d.transactions||[]).map(x=>[x.order_date,x.po_number,x.supplier_name,x.item_summary,x.amount]),
+      ["HIGH-VALUE TRANSACTIONS (reported subset)","PO","SUPPLIER","ITEMS","VALUE (PHP)"],...(d.transactions||[]).map(x=>[x.order_date,x.po_number,x.supplier_name,x.item_summary,x.amount]),
     ];
-    const csv="\ufeff"+rows.map(r=>r.map(csvCell).join(",")).join("\r\n");
-    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-    const a=el("a");a.href=url;a.download=`uniprocur-buyer-reports-${state.year}-q${state.quarter}.csv`;
-    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    toast("Buyer report exported as a CSV compatible with Excel.");
-  });
+    UniReportPreview.open({title:"Buyer Procurement Report",preparedBy:d.buyer?.full_name,rows,kind,filename:"uniprocur-buyer-report-"+state.year});
+  }
+  $("exportPdf").addEventListener("click",()=>previewReport("pdf"));
+  $("exportExcel").addEventListener("click",()=>previewReport("xlsx"));
   load();
 });

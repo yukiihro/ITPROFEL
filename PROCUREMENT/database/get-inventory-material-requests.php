@@ -108,13 +108,20 @@ foreach ($json['data'] as $request) {
         'request_number' => (string) ($request['request_number'] ?? ''),
         'requester_team' => (string) ($request['requester_team'] ?? 'Inventory'),
         'request_date' => (string) ($request['request_date'] ?? ''),
+        'inventory_created_at' => (string) ($request['created_at'] ?? ''),
+        'inventory_delivery_status' => (string) ($request['delivery_status'] ?? ''),
+        'inventory_tracking_po_number' => (string) ($request['po_number'] ?? ''),
         'status' => (string) ($request['status'] ?? ''),
         'remarks' => (string) ($request['remarks'] ?? ''),
         'destination' => (string) ($request['destination'] ?? ''),
         'recipient_name' => (string) ($request['recipient_name'] ?? ''),
         'recipient_gmail' => (string) ($request['recipient_gmail'] ?? ''),
         'expected_days' => (string) ($request['expected_days'] ?? ''),
-        'expected_receive_date' => (string) ($request['expected_receive_date'] ?? ($request['expected_date'] ?? '')),
+        // Phase 1B: original Inventory deadline only; never substitute a PR date.
+        'inventory_priority_date' => (string) ($request['expected_receive_date'] ?? ''),
+        'expected_receive_date' => trim((string) ($request['expected_receive_date'] ?? '')) !== ''
+            ? (string) $request['expected_receive_date']
+            : (string) ($request['expected_date'] ?? ''),
         'items' => $items,
     ];
 }
@@ -124,7 +131,8 @@ require_once __DIR__ . '/procurement_db_connection.php';
 try {
     $links = [];
     $result = $conn->query(
-        'SELECT l.inventory_request_number, p.pr_number, p.status AS pr_status '
+        'SELECT l.inventory_request_number, p.pr_number, p.status AS pr_status, '
+        . 'p.created_at AS pr_created_at, p.approved_at AS pr_decision_at, p.needed_by AS pr_required_date '
         . 'FROM inventory_request_pr_links l '
         . 'JOIN purchase_requisitions p ON p.id=l.pr_id'
     );
@@ -132,13 +140,88 @@ try {
         $links[(string)$row['inventory_request_number']] = [
             'pr_number' => (string)$row['pr_number'],
             'pr_status' => (string)$row['pr_status'],
+            'pr_created_at' => $row['pr_created_at'],
+            'pr_decision_at' => $row['pr_decision_at'],
+            'pr_required_date' => $row['pr_required_date'],
         ];
     }
     $result->free();
+    // Submission times come from real audit events, not PR creation dates.
+    // Keep the Material Request bridge usable if an older DB lacks audit logs.
+    $submissions = [];
+    try {
+        $audit = $conn->query(
+            "SELECT p.pr_number, MAX(a.event_time) AS submitted_at "
+            . "FROM inventory_request_pr_links l "
+            . "JOIN purchase_requisitions p ON p.id=l.pr_id "
+            . "JOIN procurement_audit_logs a ON a.reference_number = (p.pr_number COLLATE utf8mb4_unicode_ci) "
+            . "WHERE a.module_name='Purchase Request' AND a.action_name IN ('Submitted','Resubmitted') "
+            . "GROUP BY p.pr_number"
+        );
+        if ($audit) {
+            while ($row = $audit->fetch_assoc()) {
+                $submissions[(string)$row['pr_number']] = $row['submitted_at'];
+            }
+            $audit->free();
+        }
+    } catch (Throwable $auditError) {
+        error_log('Material request submission audit lookup: ' . $auditError->getMessage());
+    }
+    // Phase 1E: match the PO tracking final-stage predicate, not a UI label.
+    // Read only; multiple non-cancelled/non-rejected POs must all be verified complete.
+    $materialTracking = [];
+    try {
+        $trackingRows = $conn->query("SELECT l.inventory_request_number, po.po_number,
+            LOWER(po.status) AS po_status, COALESCE(t.accepted_source, '') AS accept_source,
+            EXISTS (SELECT 1 FROM procurement_inventory_receipts gr
+                WHERE gr.po_id=po.id AND gr.po_number=po.po_number
+                AND EXISTS (SELECT 1 FROM procurement_inventory_receipt_items x
+                    WHERE x.receipt_id=gr.id AND x.delivered_qty>0)) AS verified_gr
+            FROM inventory_request_pr_links l
+            JOIN rfqs r ON r.pr_id=l.pr_id
+            JOIN purchase_orders po ON po.rfq_id=r.id
+            LEFT JOIN po_demo_tracking t ON t.po_id=po.id
+            WHERE LOWER(po.status) NOT IN ('cancelled','canceled','rejected')");
+        while ($row = $trackingRows->fetch_assoc()) {
+            $materialTracking[(string)$row['inventory_request_number']][] = $row;
+        }
+        $trackingRows->free();
+    } catch (Throwable $trackingError) {
+        error_log('Material Request PO tracking lookup: ' . $trackingError->getMessage());
+    }
     foreach ($requests as &$request) {
         $link = $links[$request['request_number']] ?? null;
+        $poRows = $materialTracking[$request['request_number']] ?? [];
+        $allReceived = count($poRows) > 0;
+        $partial = false;
+        $verify = false;
+        $shipping = false;
+        // Use the live Inventory dispatch only for the same PO and request.
+        $livePo = (string)($request['inventory_tracking_po_number'] ?? '');
+        $liveStatus = strtolower(trim((string)($request['inventory_delivery_status'] ?? '')));
+        foreach ($poRows as $poRow) {
+            $poStatus = (string)$poRow['po_status'];
+            $hasVerifiedGr = strtolower((string)$poRow['accept_source']) !== 'local_demo'
+                && (int)$poRow['verified_gr'] > 0;
+            $received = $hasVerifiedGr && in_array($poStatus, ['received','closed'], true);
+            $allReceived = $allReceived && $received;
+            if ($hasVerifiedGr && $poStatus === 'partial') $partial = true;
+            if (in_array($poStatus, ['received','closed'], true) && !$received) $verify = true;
+            if ($livePo !== '' && $livePo === (string)$poRow['po_number']
+                && in_array($poStatus, ['approved','issued','partial','received','closed'], true)) {
+                if ($liveStatus === 'partially delivered') $partial = true;
+                if ($liveStatus === 'out for delivery') $shipping = true;
+                if ($liveStatus === 'delivered' && !$received) $verify = true;
+            }
+        }
+        $request['material_order_tracking'] = $allReceived ? 'received'
+            : ($partial ? 'partial' : ($verify || ($liveStatus === 'delivered' && !$poRows) ? 'verify' : ($shipping ? 'shipping' : 'pending')));
         $request['pr_number'] = $link['pr_number'] ?? null;
         $request['pr_status'] = $link['pr_status'] ?? null;
+        $request['pr_created_at'] = $link['pr_created_at'] ?? null;
+        $request['pr_decision_at'] = $link['pr_decision_at'] ?? null;
+        $request['pr_required_date'] = $link['pr_required_date'] ?? null;
+        $request['pr_submitted_at'] = $submissions[$request['pr_number'] ?? ''] ?? null;
     }
     unset($request);
 } catch (Throwable $e) {

@@ -27,8 +27,7 @@ try {
         $uid = (int) $_SESSION['user_id'];
 
         $userStmt = $conn->prepare(
-            'SELECT id, role, is_active
-             FROM users WHERE id = ? LIMIT 1'
+            'SELECT id, full_name, role, is_active FROM users WHERE id = ? LIMIT 1'
         );
 
         $userStmt->bind_param('i', $uid);
@@ -37,8 +36,7 @@ try {
         $demoEmail = (require __DIR__ . '/buyer-demo-email.php');
 
         $userStmt = $conn->prepare(
-            'SELECT id, role, is_active
-             FROM users WHERE email = ? LIMIT 1'
+            'SELECT id, full_name, role, is_active FROM users WHERE email = ? LIMIT 1'
         );
 
         $userStmt->bind_param('s', $demoEmail);
@@ -260,6 +258,8 @@ try {
         );
     }
 
+    require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $buyer, 'Purchase Order', 'Cancelled', $poNumber, "Draft Purchase Order {$poNumber} cancelled.");
     $conn->commit();
     $inTransaction = false;
 

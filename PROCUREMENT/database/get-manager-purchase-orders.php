@@ -19,6 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 try {
     $manager = requireActiveManager($conn);
+    require_once __DIR__ . '/manager-period-filter.php';
+    try { $datePeriod = uniManagerPeriod(); } catch (InvalidArgumentException $e) { managerSendJson(422, ['success'=>false,'message'=>$e->getMessage()]); }
 
     // PO drafts and cancelled drafts should not enter the Manager queue.
     $visibleStatuses = "('pending_approval','approved','rejected','issued','partial','received','closed')";
@@ -86,7 +88,7 @@ try {
         ]);
     }
 
-    $result = $conn->query($query . ' ORDER BY po.created_at DESC, po.id DESC');
+    $result = $conn->query($query . uniManagerPeriodSql($datePeriod, 'COALESCE(po.order_date, DATE(po.created_at))') . ' ORDER BY po.created_at DESC, po.id DESC');
     $orders = $result->fetch_all(MYSQLI_ASSOC);
     managerSendJson(200, [
         'success' => true,

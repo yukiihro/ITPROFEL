@@ -1,0 +1,13 @@
+.uni-buyer-approval-info{margin:14px 0 18px;padding:14px;border:1px solid #dedede;border-radius:10px;background:#f8f8f8;color:#171717;min-width:0;box-sizing:border-box;break-inside:avoid}
+.uni-buyer-approval-info .uni-approval-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.uni-buyer-approval-info .uni-approval-heading h2{font:inherit;font-size:14px;font-weight:700;line-height:1.4;margin:0}
+.uni-buyer-approval-info .uni-approval-refresh{font:inherit;font-size:11px;line-height:1.4;border:1px solid #c9c9c9;border-radius:5px;padding:4px 8px;color:#242424;background:white;cursor:pointer}
+.uni-buyer-approval-info .uni-approval-refresh:disabled{opacity:.6;cursor:wait}
+.uni-buyer-approval-info .uni-approval-fields{margin:0;display:grid;gap:8px}
+.uni-buyer-approval-info [hidden]{display:none!important}
+.uni-buyer-approval-info .uni-approval-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;align-items:start;font-size:12px;line-height:1.45}
+.uni-buyer-approval-info dt{margin:0;color:#656565}
+.uni-buyer-approval-info dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere;white-space:pre-wrap}
+.uni-buyer-approval-info .uni-approval-note,.uni-buyer-approval-info .uni-approval-message{font-size:11px;line-height:1.5;color:#666;margin:4px 0 0}
+#poSheet .uni-buyer-approval-info{margin:18px 0}
+@media print{.uni-buyer-approval-info .uni-approval-refresh{display:none}}

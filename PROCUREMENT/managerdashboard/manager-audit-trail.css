@@ -47,7 +47,7 @@
 .audit-table{width:100%;min-width:930px;border-collapse:collapse;table-layout:fixed;font-size:12.5px}
 .audit-table th{background:#f1f1f5;color:#647089;text-align:left;height:53px;font-weight:700;padding:13px 10px;white-space:nowrap}
 .audit-table td{padding:18px 10px;border-bottom:1px solid #e6e6e8;vertical-align:middle;color:#333;overflow-wrap:anywhere}
-.audit-table th:nth-child(1){width:15%}.audit-table th:nth-child(2){width:15%}.audit-table th:nth-child(3){width:9%}.audit-table th:nth-child(4){width:16%}.audit-table th:nth-child(5){width:12%}.audit-table th:nth-child(6){width:21%}.audit-table th:nth-child(7){width:12%}
+.audit-table th:nth-child(1){width:15%}.audit-table th:nth-child(2){width:15%}.audit-table th:nth-child(3){width:9%}.audit-table th:nth-child(4){width:16%}.audit-table th:nth-child(5){width:12%}.audit-table th:nth-child(6){width:33%}
 .audit-table tr:last-child td{border-bottom:none}
 .audit-table .user-name{font-weight:700;color:#171717}
 .audit-table .audit-empty{height:125px;text-align:center;font-size:14px;color:#5b5b5b}

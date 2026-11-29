@@ -113,6 +113,8 @@ try {
         $stmt->execute();$stmt->close();
     }
     $savedReview = fqExisting($conn, $rfqId, true);
+    require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $buyer, 'RFQ', 'Submitted to Finance', $number, "Quotation for {$number} submitted to Finance for review.");
     $conn->commit(); $started=false;
     fqReply(200, [
         'success'=>true,'rfq_number'=>$number,'quote_id'=>$quoteId,

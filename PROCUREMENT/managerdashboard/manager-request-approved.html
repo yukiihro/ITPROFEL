@@ -9,7 +9,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="manager-request-approved.css?v=1">
-  <script src="manager-request-approved.js?v=1" defer></script>
+  <link rel="stylesheet" href="manager-pr-attachments.css?v=1">
+  <script src="manager-pr-attachments.js?v=1" defer></script>
+  <script src="manager-request-approved.js?v=phase2-attachments-1" defer></script>
   <script src="../assets/uniprocur-display-roles.js?v=20261113-roles" defer></script>
 </head>
 <body>
@@ -68,6 +70,11 @@
               </tbody>
             </table>
           </div>
+        </section>
+
+        <section class="content-section attachments-section upr-pr-attachment-section" aria-labelledby="attachments-heading">
+          <h2 id="attachments-heading">Attachments</h2>
+          <div class="attachments-list" id="attachments-list"><p class="upr-pr-attachment-empty">Loading attachments...</p></div>
         </section>
 
         <section class="content-section remarks-section" aria-labelledby="remarks-heading">

@@ -11,8 +11,8 @@ try {
  if(!is_array($data))awardReply(400,['success'=>false,'message'=>'Invalid JSON.']);
  $number=trim((string)($data['rfq_number']??''));$quoteId=filter_var($data['quote_id']??null,FILTER_VALIDATE_INT);
  if($number===''||strlen($number)>30||!$quoteId||$quoteId<1)awardReply(422,['success'=>false,'message'=>'Invalid RFQ or supplier quotation.']);
- if(!empty($_SESSION['user_id'])){$uid=(int)$_SESSION['user_id'];$s=$conn->prepare('SELECT id,role,is_active FROM users WHERE id=? LIMIT 1');$s->bind_param('i',$uid);}
- else{$email=(require __DIR__ . '/buyer-demo-email.php');$s=$conn->prepare('SELECT id,role,is_active FROM users WHERE email=? LIMIT 1');$s->bind_param('s',$email);}
+ if(!empty($_SESSION['user_id'])){$uid=(int)$_SESSION['user_id'];$s=$conn->prepare('SELECT id, full_name, role, is_active FROM users WHERE id=? LIMIT 1');$s->bind_param('i',$uid);}
+ else{$email=(require __DIR__ . '/buyer-demo-email.php');$s=$conn->prepare('SELECT id, full_name, role, is_active FROM users WHERE email=? LIMIT 1');$s->bind_param('s',$email);}
  $s->execute();$buyer=$s->get_result()->fetch_assoc();$s->close();
  if(!$buyer||strtolower((string)$buyer['role'])!=='buyer'||!(int)$buyer['is_active'])awardReply(401,['success'=>false,'message'=>'Active Buyer account required.']);
  $buyerId=(int)$buyer['id'];$conn->begin_transaction();$started=true;
@@ -35,5 +35,7 @@ try {
  if((int)$totals['line_count']!== (int)$expected['item_count'] || (int)$totals['line_count']===0 || abs((float)$totals['line_total']-(float)$selected['total_amount'])>0.01){$conn->rollback();awardReply(422,['success'=>false,'message'=>'Saved quotation items or totals are incomplete.']);}
  $s=$conn->prepare('UPDATE rfq_quotes SET is_winner=IF(id=?,1,0) WHERE rfq_id=?');$s->bind_param('ii',$quoteId,$rfqId);$s->execute();$s->close();
  $s=$conn->prepare("UPDATE rfqs SET status='awarded' WHERE id=? AND status='compared'");$s->bind_param('i',$rfqId);$s->execute();if($s->affected_rows!==1)throw new RuntimeException('Award status update failed.');$s->close();
- $conn->commit();$started=false;awardReply(200,['success'=>true,'rfq_number'=>$number,'quote_id'=>$quoteId,'status'=>'awarded','message'=>'Winning supplier saved. Purchase Order is not yet created.']);
+ require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $buyer, 'RFQ', 'Awarded', $number, "Winning supplier quotation selected for {$number} after Finance approval.");
+    $conn->commit();$started=false;awardReply(200,['success'=>true,'rfq_number'=>$number,'quote_id'=>$quoteId,'status'=>'awarded','message'=>'Winning supplier saved. Purchase Order is not yet created.']);
 } catch(Throwable $error){if($started){try{$conn->rollback();}catch(Throwable $ignored){}}error_log('Award RFQ Error: '.$error->getMessage());awardReply(500,['success'=>false,'message'=>'Unable to award RFQ. Check PHP error log.']);}

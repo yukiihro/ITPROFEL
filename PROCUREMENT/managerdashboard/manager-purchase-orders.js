@@ -175,13 +175,14 @@ function updateManager(manager) {
   async function loadOrders() {
     $("poPageError").hidden = true;
     try {
-      const response = await fetch("../database/get-manager-purchase-orders.php", {
+      const response = await fetch(UniManagerPeriod.api("../database/get-manager-purchase-orders.php"), {
         credentials: "same-origin", headers: { Accept: "application/json" }, cache: "no-store"
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to load Purchase Orders.");
       state.orders = Array.isArray(data.orders) ? data.orders : [];
-      updateManager(data.manager || {});
+      state.reportManager = data.manager || {};
+      updateManager(state.reportManager);
       applyFilters();
       drawRecent();
     } catch (error) {
@@ -294,15 +295,27 @@ function updateManager(manager) {
   // Real CSV export of the active search and filters (not Figma's mock data).
   $("exportPoCsv").addEventListener("click", () => {
     if (!state.filtered.length) { toast("No Purchase Orders to export."); return; }
-    const columns = ["PO Number", "Supplier", "Items", "Order Date", "Expected Delivery", "Total Amount", "Status", "RFQ Number"];
-    const csvCell = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const body = state.filtered.map(po => [po.po_number, po.supplier_name, po.item_summary, po.order_date,
-      po.expected_delivery, po.total_amount, labelFor(po.status), po.rfq_number].map(csvCell).join(","));
-    const blob = new Blob(["\uFEFF" + [columns.map(csvCell).join(","), ...body].join("\r\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = "UniProcur_Manager_Purchase_Orders.csv";
-    document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-    toast(`Exported ${state.filtered.length} Purchase Order(s).`);
+    if (!window.UniReportPreview) { toast("Report preview is unavailable. Refresh the page or check the Phase 6 installation."); return; }
+    const period = window.UniManagerPeriod?.description() || "All order dates";
+    const statuses = state.statuses.length ? state.statuses.map(labelFor).join(", ") : "All statuses";
+    const amount = value => value === null || value === undefined || String(value).trim() === "" || !Number.isFinite(Number(value)) ? "Not recorded" : Number(value);
+    const orders = state.filtered;
+    const rows = [
+      ["REPORT FILTERS", "VALUE"],
+      ["Order date period", period],
+      ["Date basis", "Order date (creation date if missing)"],
+      ["Search", state.search || "All records"],
+      ["Status", statuses],
+      ["Matching Purchase Orders", orders.length],
+      ["Basis", "Purchase Order amounts; not confirmed payments."],
+      [],
+      ["PO Number", "Supplier", "Items", "Order Date", "Expected Delivery", "Amount (PHP)", "Status", "RFQ Number"],
+      ...orders.map(po => [po.po_number, po.supplier_name, po.item_summary,
+        po.order_date || (po.created_at ? String(po.created_at).slice(0,10) : "Not recorded"),
+        po.expected_delivery || "Not recorded", amount(po.total_amount), labelFor(po.status), po.rfq_number || "Not recorded"])
+    ];
+    UniReportPreview.open({title:"Manager Purchase Order Report", preparedBy:state.reportManager?.full_name,
+      rows, kind:"both", filename:"UniProcur_Manager_Purchase_Orders"});
   });
 
   loadOrders();

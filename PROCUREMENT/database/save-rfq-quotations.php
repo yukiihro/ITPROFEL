@@ -22,10 +22,10 @@ try {
     if (!$rfqNumber || strlen($rfqNumber) > 30) respond(422, ['success'=>false, 'message'=>'Invalid RFQ number.']);
     if (!empty($_SESSION['user_id'])) {
         $id = (int)$_SESSION['user_id'];
-        $s = $conn->prepare('SELECT id, role, is_active FROM users WHERE id = ? LIMIT 1'); $s->bind_param('i', $id);
+        $s = $conn->prepare('SELECT id, full_name, role, is_active FROM users WHERE id = ? LIMIT 1'); $s->bind_param('i', $id);
     } else {
         $email = (require __DIR__ . '/buyer-demo-email.php');
-        $s = $conn->prepare('SELECT id, role, is_active FROM users WHERE email = ? LIMIT 1'); $s->bind_param('s', $email);
+        $s = $conn->prepare('SELECT id, full_name, role, is_active FROM users WHERE email = ? LIMIT 1'); $s->bind_param('s', $email);
     }
     $s->execute(); $user = $s->get_result()->fetch_assoc(); $s->close();
     if (!$user || strtolower($user['role']) !== 'buyer' || !(int)$user['is_active']) respond(401, ['success'=>false,'message'=>'Buyer login required.']);
@@ -99,6 +99,8 @@ try {
     }
     $lineStmt->close(); $totalStmt->close();
     $s=$conn->prepare("UPDATE rfqs SET status='compared' WHERE id=? AND status='open'"); $s->bind_param('i',$rid); $s->execute(); if($s->affected_rows!==1)throw new RuntimeException('RFQ status update failed.');$s->close();
+    require_once __DIR__ . '/procurement-audit-log.php';
+    procurementAuditLog($conn, $user, 'RFQ', 'Quotations Saved', $rfqNumber, "Supplier quotations saved for {$rfqNumber}.");
     $conn->commit(); $started=false;
     respond(200,['success'=>true,'rfq_number'=>$rfqNumber,'supplier_count'=>count($quotes),'message'=>'Simulated quotations saved successfully.']);
 } catch (Throwable $error) {

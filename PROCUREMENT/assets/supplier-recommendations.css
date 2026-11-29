@@ -1,0 +1,28 @@
+.upr-sr-panel {margin:16px 0;padding:14px;border:1px solid #dedede;border-radius:10px;background:#fff;color:#222;text-align:left;font:inherit;box-sizing:border-box;}
+.upr-sr-panel * {box-sizing:border-box;}
+.upr-sr-head {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.upr-sr-head h3 {font-size:15px;margin:0;color:#141414;}
+.upr-sr-button {padding:8px 12px;background:#111;color:#fff;border:1px solid #111;border-radius:7px;font-size:12px;font-weight:650;cursor:pointer;}
+.upr-sr-button:disabled {opacity:.6;cursor:wait;}
+.upr-sr-note {font-size:12px;line-height:1.5;color:#505050;margin:7px 0;overflow-wrap:anywhere;}
+.upr-sr-alert {font-size:12px;line-height:1.5;color:#9b2121;background:#fff2f2;border:1px solid #f1cdcd;padding:10px;border-radius:7px;}
+.upr-sr-result {padding:12px;margin-top:9px;border:1px solid #ddd;border-radius:8px;}
+.upr-sr-result strong {font-size:13px;color:#222;}
+.upr-sr-tag {padding:4px 7px;border-radius:5px;font-size:11px;font-weight:650;background:#f2f2f2;color:#444;}
+.upr-sr-fit {background:#e7f4ed;color:#17613c;}
+.upr-sr-late {background:#fff1f1;color:#a12323;}
+.upr-sr-review {background:#fff5e5;color:#795218;}
+.upr-sr-lines {font-size:12px;line-height:1.5;color:#454545;margin-top:8px;}
+.upr-sr-lines summary {cursor:pointer;font-weight:600;}
+.upr-sr-lines ul {padding-left:20px;margin:8px 0 0;}
+.upr-sr-compact-list {border:1px solid #ddd;border-radius:8px;overflow:hidden;margin-top:10px;}
+.upr-sr-panel .upr-sr-compact {margin:0;border:0;border-radius:0;padding:0;border-bottom:1px solid #e7e7e7;}
+.upr-sr-panel .upr-sr-compact:last-child {border-bottom:0;}
+.upr-sr-summary {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 16px;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;}
+.upr-sr-summary::-webkit-details-marker {display:none;}
+.upr-sr-name,.upr-sr-eta {display:flex;align-items:flex-start;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere;}
+.upr-sr-eta small {font-size:11px;color:#555;}
+.upr-sr-expand {font-size:17px;color:#555;}
+.upr-sr-compact[open] .upr-sr-expand {transform:rotate(180deg);}
+.upr-sr-compact .upr-sr-lines {margin:0;padding:4px 12px 12px;background:#fafafa;}
+@media(max-width:460px){.upr-sr-summary{grid-template-columns:minmax(0,1fr) 16px;gap:5px}.upr-sr-eta{grid-column:1;grid-row:2}.upr-sr-expand{grid-column:2;grid-row:1}}

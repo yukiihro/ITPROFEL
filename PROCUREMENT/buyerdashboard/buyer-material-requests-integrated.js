@@ -2,7 +2,7 @@
 // Inventory-to-Procurement API. API key stays on server; conversion creates a real Procurement PR draft.
 document.addEventListener("DOMContentLoaded", () => {
   const $ = id => document.getElementById(id);
-  const state = { requests: [], status: "all", search: "", csrfToken: "", active: null, busy: false };
+  const state = { requests: [], status: "all", priority: "all", search: "", csrfToken: "", active: null, busy: false };
   const formatQty = qty => Number.isFinite(Number(qty))
     ? new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 }).format(Number(qty))
     : String(qty ?? "—");
@@ -12,6 +12,82 @@ document.addEventListener("DOMContentLoaded", () => {
     if (value !== undefined) node.textContent = String(value);
     return node;
   };
+  // SQL date/time values are shown as stored, without guessing a timezone offset.
+  // Deadline arithmetic uses the current Philippine calendar date, not browser timezone.
+  function dateKey(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[ T])/.exec(String(value || "").trim());
+    if (!match) return null;
+    const y = Number(match[1]), m = Number(match[2]), d = Number(match[3]);
+    const ms = Date.UTC(y, m - 1, d);
+    const check = new Date(ms);
+    return y >= 1900 && check.getUTCFullYear() === y && check.getUTCMonth() === m - 1 && check.getUTCDate() === d ? ms : null;
+  }
+  const dateFormatter = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  function formatDate(value) {
+    const ms = dateKey(value);
+    return ms === null ? "Not recorded" : dateFormatter.format(new Date(ms));
+  }
+  function formatTimestamp(value) {
+    const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?$/.exec(String(value || "").trim());
+    if (!match || dateKey(match[1]) === null || +match[2] > 23 || +match[3] > 59 || +match[4] > 59) return "Not recorded";
+    const h = Number(match[2]);
+    return `${formatDate(match[1])} · ${h % 12 || 12}:${match[3]} ${h >= 12 ? "PM" : "AM"}`;
+  }
+  function manilaToday() {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+    const p = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day);
+  }
+  // Phase 1E: delivery follows the same final-stage evidence as PO Order Tracking.
+  function materialStatus(req) {
+    const status = String(req.status || "").trim().toLowerCase();
+    const tracking = String(req.material_order_tracking || "").trim().toLowerCase();
+    if (status === "rejected") return { key: "rejected", label: "Rejected", terminal: true };
+    if (["cancelled", "canceled"].includes(status)) return { key: "cancelled", label: "Cancelled", terminal: true };
+    if (tracking === "received") return { key: "delivered", label: "Delivered", terminal: true };
+    if (tracking === "partial") return { key: "partial", label: "Partially Delivered", terminal: false };
+    if (tracking === "shipping") return { key: "shipping", label: "Out for Delivery", terminal: false };
+    if (tracking === "verify") return { key: "verify", label: "Awaiting Receipt Verification", terminal: false };
+    if (req.pr_number) return { key: "converted", label: "Converted to PR", terminal: false };
+    if (["completed", "received", "delivered", "closed"].includes(status)) return { key: "verify", label: "Awaiting Receipt Verification", terminal: false };
+    return { key: status, label: String(req.status || "").trim() || "Unknown status", terminal: false };
+  }
+  function getUrgency(req) {
+    // Keep the internal closed key for the existing supplier recommendation guard.
+    if (materialStatus(req).terminal) return { key: "closed", label: "", remaining: "" };
+    const duration = String(req.expected_days ?? "").trim().toLowerCase().replace(/[–—−]/g, "-").replace(/\s+/g, "");
+    const levels = { "2-3days": "high", "3-5days": "medium", "5-7days": "low" };
+    const key = Object.prototype.hasOwnProperty.call(levels, duration) ? levels[duration] : "unknown";
+    const labels = { high: "High Priority", medium: "Medium Priority", low: "Low Priority", unknown: "" };
+    return { key, label: labels[key], remaining: labels[key] };
+  }
+  function approvalStatus(req) {
+    if (!req.pr_number) return "Not yet created";
+    const status = String(req.pr_status || "").toLowerCase();
+    return ({ draft: "Draft — not submitted", submitted: "Pending Manager approval", pending: "Pending Manager approval", approved: "Approved", rejected: "Rejected", closed: "Closed" })[status] || req.pr_status || "Not recorded";
+  }
+  function timeline(req) {
+    const info = getUrgency(req);
+    const section = make("dl", "mr-timeline");
+    const fields = [
+      ["Material Request Created", formatTimestamp(req.inventory_created_at) === "Not recorded" && dateKey(req.request_date) !== null ? `${formatDate(req.request_date)} (time not recorded)` : formatTimestamp(req.inventory_created_at)],
+      ["PR Created", req.pr_number ? formatTimestamp(req.pr_created_at) : "Not yet created"],
+      ["Latest PR Submission", req.pr_number ? formatTimestamp(req.pr_submitted_at) : "Not yet created"],
+      ["Manager Approval", approvalStatus(req)],
+      ["Latest Manager Decision", req.pr_number ? formatTimestamp(req.pr_decision_at) : "Not yet created"],
+      ["Inventory Expected Receive Date", formatDate(req.inventory_priority_date)],
+      ["PR Required Date", req.pr_number ? formatDate(req.pr_required_date) : "Not yet created"],
+      ["Expected Delivery", String(req.expected_days || "").trim() || "Not recorded"],
+      ...(info.label ? [["Priority Level", info.label]] : []),
+      ["Request Status", materialStatus(req).label]
+    ];
+    for (const [label, value] of fields) {
+      const row = make("div", label === "Priority Level" ? `mr-timeline-remaining mr-urgency-${info.key}` : "");
+      row.append(make("dt", "", label), make("dd", "", value));
+      section.append(row);
+    }
+    return section;
+  }
   function message(text) {
     const toast = $("materialToast");
     toast.textContent = text;
@@ -31,10 +107,12 @@ document.querySelector(".mr-controls")?.appendChild(refreshButton);
 
 // Remove testing banner
 document.querySelector(".mr-demo-banner")?.remove();
-  $("materialPriorityFilter").closest("select")?.replaceChildren(new Option("All", "all"));
+  const prioritySelect = $("materialPriorityFilter");
+  prioritySelect.replaceChildren(...[["All priority levels", "all"], ["High Priority", "high"], ["Medium Priority", "medium"], ["Low Priority", "low"]].map(([label, value]) => new Option(label, value)));
   const priorityLabel = document.querySelector('label[for="materialPriorityFilter"]');
-  if (priorityLabel) priorityLabel.hidden = true;
-  $("materialPriorityFilter").hidden = true;
+  if (priorityLabel) { priorityLabel.hidden = false; priorityLabel.textContent = "Priority level"; }
+  prioritySelect.hidden = false;
+  prioritySelect.value = state.priority;
   const statusSelect = $("materialStatusFilter");
   statusSelect.replaceChildren(new Option("All statuses", "all"), new Option("Pending", "pending"), new Option("Converted to PR", "converted"));
   statusSelect.value = state.status;
@@ -50,15 +128,15 @@ document.querySelector(".mr-demo-banner")?.remove();
     const matches = state.requests.filter(req => {
       const content = [req.request_number, req.requester_team, req.request_date, req.remarks,
         ...(req.items || []).flatMap(item => [item.item_name, item.item_code])].join(" ").toLowerCase();
-      return (state.status === "all" || (req.pr_number ? "converted" : req.status.toLowerCase()) === state.status) &&
+      return (state.status === "all" || materialStatus(req).key === state.status) &&
+        (state.priority === "all" || getUrgency(req).key === state.priority) &&
         (!state.search || content.includes(state.search));
     });
-   $("materialShowingLabel").textContent =
-  state.status === "all"
-    ? "All Material Requests"
-    : state.status === "converted"
-      ? "Converted to PR"
-      : "Pending Material Requests";
+    $("materialShowingLabel").textContent = state.status === "all" ? "All Material Requests"
+      : (statusSelect.options[statusSelect.selectedIndex]?.text || state.status);
+    if (state.priority !== "all") {
+      $("materialShowingLabel").textContent += ` · ${prioritySelect.options[prioritySelect.selectedIndex]?.text || state.priority}`;
+    }
     $("materialCount").textContent = `${matches.length} request${matches.length === 1 ? "" : "s"}`;
     const cards = $("materialCards");
     cards.replaceChildren();
@@ -71,59 +149,119 @@ document.querySelector(".mr-demo-banner")?.remove();
     for (const req of matches) {
       const card = make("article", "mr-card");
       const heading = make("div", "mr-card-top");
-      heading.append(
-        make("span", "mr-request-no", req.request_number),
-        make("span", "mr-priority", "Inventory API"),
-        make("span", "mr-status", req.pr_number ? "Converted to PR" : (req.status || "Unknown"))
-      );
-      card.append(heading, make("h2", "mr-card-title", req.requester_team || "Inventory"),
-        make("span", "mr-date", req.request_date || "Date not provided"));
+      const urgency = getUrgency(req);
+      heading.append(make("span", "mr-request-no", req.request_number));
+      if (urgency.label) {
+        const badge = make("span", `mr-priority mr-urgency-${urgency.key}`, urgency.label);
+        badge.title = "Based on the Expected Delivery duration selected by Inventory";
+        heading.append(badge);
+      }
+      const lifecycle = materialStatus(req);
+      const statusBadge = make("span", "mr-status", lifecycle.label);
+      if (lifecycle.key === "delivered") {
+        statusBadge.style.background = "#dcfce7";
+        statusBadge.style.color = "#166534";
+        statusBadge.style.borderColor = "#86efac";
+      }
+      heading.append(statusBadge);
+      card.append(heading, make("h2", "mr-card-title", req.requester_team || "Inventory"));
+      const items = req.items || [];
       const lines = make("ul", "mr-lines");
-      for (const item of req.items || []) {
+      for (const item of items.slice(0, 1)) {
         const li = make("li");
-        li.append(make("span", "mr-item-name", `${item.item_name}${item.item_code ? ` (${item.item_code})` : ""}`),
-          make("strong", "mr-item-qty", `${formatQty(item.quantity)} ${item.unit}`));
+        li.append(make("span", "mr-item-name", item.item_name || "Unnamed material"),
+          make("strong", "mr-item-qty", `${formatQty(item.quantity)} ${item.unit || ""}`));
         lines.append(li);
       }
       card.append(lines);
-      // Quick overview on each request card, without overriding any submitted values.
-      const warehouseNames = [...new Set((req.items || [])
-        .map(item => String(item.warehouse_name || "").trim()
-          || (Number(item.warehouse_id) > 0 ? `Warehouse ID ${item.warehouse_id}` : ""))
-        .filter(Boolean))];
-      const quickInfo = [
-        req.destination ? `Destination: ${req.destination}` : "",
-        warehouseNames.length ? `Warehouse: ${warehouseNames.join(", ")}` : "Warehouse: Not provided",
-        req.recipient_name ? `Recipient: ${req.recipient_name}` : "",
-        req.expected_days ? `Expected delivery: ${req.expected_days}` : ""
-      ].filter(Boolean);
-      const meta = make("p", "mr-justification");
-      meta.append(make("strong", "", "Request details: "), document.createTextNode(quickInfo.join(" | ")));
-      card.append(meta);
-      const reason = make("p", "mr-justification");
-      reason.append(make("strong", "", "Remarks: "), document.createTextNode(req.remarks || "No remarks provided"));
-      card.append(reason);
-      if (req.pr_number) {
-        const linked = make("p", "mr-state-note", `Linked Procurement PR: ${req.pr_number} (${req.pr_status || "draft"})`);
-        card.append(linked);
-      }
+      if (items.length > 1) card.append(make("p", "mr-summary-extra", `+${items.length - 1} more material${items.length === 2 ? "" : "s"}`));
+      if (!items.length) card.append(make("p", "mr-summary-extra", "No material lines recorded"));
+      const summary = make("div", "mr-compact-summary");
+      summary.append(make("span", "", `Expected Delivery: ${String(req.expected_days || "").trim() || "Not recorded"}`));
+      card.append(summary);
       const actions = make("div", "mr-card-actions");
-      const action = make("button", "mr-convert", req.pr_number ? "View Linked PR" : "Review and Create PR Draft");
-      action.type = "button";
-      if (req.pr_number) {
-        action.addEventListener("click", () => {
-          window.location.href = `view-purchase-request.html?pr=${encodeURIComponent(req.pr_number)}`;
-        });
-      } else if (req.status.toLowerCase() === "pending") {
-        action.addEventListener("click", () => showPreview(req));
-      } else {
-        action.disabled = true;
-        action.title = "Only Pending Inventory requests can be converted.";
-      }
-      actions.append(action);
+      const details = make("button", "mr-convert", "View Details");
+      details.type = "button";
+      details.addEventListener("click", () => showRequestDetails(req));
+      actions.append(details);
       card.append(actions);
       cards.append(card);
     }
+  }
+
+  // Keep the overview compact; show actual timeline and existing actions in a modal.
+  const requestDetailsDialog = make("dialog", "mr-modal mr-details-dialog");
+  requestDetailsDialog.id = "materialRequestDetailsDialog";
+  requestDetailsDialog.setAttribute("aria-labelledby", "materialRequestDetailsTitle");
+  document.body.append(requestDetailsDialog);
+  requestDetailsDialog.addEventListener("click", event => {
+    if (event.target !== requestDetailsDialog) return;
+    const rect = requestDetailsDialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) requestDetailsDialog.close();
+  });
+  function showRequestDetails(req) {
+    const dialog = requestDetailsDialog;
+    dialog.replaceChildren();
+    const header = make("div", "mr-modal-head");
+    const titleGroup = make("div");
+    const title = make("h2", "", req.request_number || "Material Request");
+    title.id = "materialRequestDetailsTitle";
+    titleGroup.append(make("small", "", "Material Request Details"), title);
+    const close = make("button", "mr-close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close details");
+    close.addEventListener("click", () => dialog.close());
+    header.append(titleGroup, close);
+    const urgency = getUrgency(req);
+    const status = make("p", "mr-modal-note", [req.requester_team || "Inventory", materialStatus(req).label, urgency.label].filter(Boolean).join(" · "));
+    dialog.append(header, status, make("h3", "mr-modal-subtitle", "Request Timeline"), timeline(req), make("h3", "mr-modal-subtitle", "Requested Materials"));
+    const materials = make("div", "mr-modal-items");
+    for (const item of req.items || []) {
+      const row = make("div", "mr-modal-item");
+      const description = `${item.item_name || "Unnamed material"}${item.item_code ? ` (${item.item_code})` : ""}${item.size ? ` · Size: ${item.size}` : ""}`;
+      row.append(make("span", "", description), make("strong", "", `${formatQty(item.quantity)} ${item.unit || ""}`));
+      materials.append(row);
+    }
+    if (!materials.childElementCount) materials.append(make("div", "mr-modal-item", "No material lines recorded."));
+    dialog.append(materials);
+    // UNIPROCUR_SUPPLIER_REC_V1: read-only recommendation panel.
+    if (urgency.key !== "closed" && window.UniProcurSupplierRecommendations) {
+      window.UniProcurSupplierRecommendations.mountMaterial(dialog, req);
+    }
+    dialog.append(make("h3", "mr-modal-subtitle", "Request Information"));
+    const warehouses = [...new Set((req.items || []).map(item => String(item.warehouse_name || "").trim() || (Number(item.warehouse_id) > 0 ? `Warehouse ID ${item.warehouse_id}` : "")).filter(Boolean))];
+    const meta = make("dl", "mr-convert-summary mr-inventory-metadata");
+    for (const [label, value] of [
+      ["Destination", req.destination], ["Warehouse", warehouses.join(", ")],
+      ["Recipient", req.recipient_name], ["Recipient Email", req.recipient_gmail],
+      ["Expected Delivery Duration", req.expected_days], ["Remarks", req.remarks],
+      ["Linked Procurement PR", req.pr_number ? `${req.pr_number} (${req.pr_status || "draft"})` : "Not yet created"]
+    ]) {
+      const row = make("div");
+      row.append(make("dt", "", label), make("dd", "", value || "Not provided"));
+      meta.append(row);
+    }
+    dialog.append(meta);
+    const actions = make("div", "mr-modal-actions");
+    const back = make("button", "mr-secondary", "Close");
+    back.type = "button";
+    back.addEventListener("click", () => dialog.close());
+    actions.append(back);
+    const action = make("button", "mr-primary", req.pr_number ? "View Linked PR" : "Review and Create PR Draft");
+    action.type = "button";
+    if (req.pr_number) {
+      action.addEventListener("click", () => {
+        window.location.href = `view-purchase-request.html?pr=${encodeURIComponent(req.pr_number)}`;
+      });
+    } else if (String(req.status || "").toLowerCase() === "pending") {
+      action.addEventListener("click", () => { dialog.close(); showPreview(req); });
+    } else {
+      action.disabled = true;
+      action.title = "Only Pending Inventory requests can be converted.";
+    }
+    actions.append(action);
+    dialog.append(actions);
+    if (!dialog.open) dialog.showModal();
   }
 
   function showPreview(req) {
@@ -153,6 +291,8 @@ document.querySelector(".mr-demo-banner")?.remove();
       showDetail("Send to / Recipient", req.recipient_name);
       showDetail("Recipient Gmail", req.recipient_gmail);
       showDetail("Inventory expected delivery", estimate);
+      showDetail("Material Request Created", formatTimestamp(req.inventory_created_at));
+      if (getUrgency(req).label) showDetail("Priority Level", getUrgency(req).label);
       showDetail("Inventory remarks (original)", req.remarks);
     }
     const lines = make("div", "mr-modal-items");
@@ -280,13 +420,16 @@ document.querySelector(".mr-demo-banner")?.remove();
   });
   $("applyMaterialFilters").addEventListener("click", () => {
     state.status = statusSelect.value;
+    state.priority = prioritySelect.value;
     $("materialFilterPanel").hidden = true;
     $("materialFilterButton").setAttribute("aria-expanded", "false");
     render();
   });
   $("clearMaterialFilters").addEventListener("click", () => {
-    state.status = "pending";
-    statusSelect.value = "pending";
+    state.status = "all";
+    statusSelect.value = "all";
+    state.priority = "all";
+    prioritySelect.value = "all";
     $("materialSearch").value = "";
     state.search = "";
     $("materialFilterPanel").hidden = true;
@@ -304,6 +447,9 @@ document.querySelector(".mr-demo-banner")?.remove();
   });
 
   async function load() {
+    if (refreshButton.disabled) return;
+    refreshButton.disabled = true;
+    refreshButton.textContent = "Refreshing...";
     $("materialCards").replaceChildren(make("p", "mr-loading", "Loading actual Inventory requests…"));
     try {
       const response = await fetch("../database/get-inventory-material-requests.php", {
@@ -320,11 +466,12 @@ document.querySelector(".mr-demo-banner")?.remove();
         status: String(req.status || ""),
         items: Array.isArray(req.items) ? req.items : []
       }));
-      const statuses = [...new Set(state.requests.map(req => req.status.trim()).filter(Boolean))];
-      statusSelect.replaceChildren(new Option("All statuses", "all"), new Option("Pending", "pending"), new Option("Converted to PR", "converted"));
-      for (const s of statuses) {
-        if (s.toLowerCase() !== "pending") statusSelect.add(new Option(s, s.toLowerCase()));
+      const statuses = new Map([["pending", "Pending"], ["converted", "Converted to PR"]]);
+      for (const req of state.requests) {
+        const status = materialStatus(req);
+        if (status.key && status.key !== "all") statuses.set(status.key, status.label);
       }
+      statusSelect.replaceChildren(new Option("All statuses", "all"), ...Array.from(statuses, ([key, label]) => new Option(label, key)));
       if (![...statusSelect.options].some(option => option.value === state.status)) state.status = "all";
       statusSelect.value = state.status;
       render();
@@ -333,6 +480,9 @@ document.querySelector(".mr-demo-banner")?.remove();
       state.requests = [];
       $("materialCards").replaceChildren(make("p", "mr-empty", `Inventory connection failed: ${error.message}`));
       $("materialCount").textContent = "Connection failed";
+    } finally {
+      refreshButton.disabled = false;
+      refreshButton.textContent = "Refresh Requests";
     }
   }
   $("resetPreview").addEventListener("click", load);

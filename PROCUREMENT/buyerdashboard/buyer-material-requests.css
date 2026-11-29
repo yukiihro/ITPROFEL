@@ -118,3 +118,43 @@
   .buyer-material-page .mr-inventory-metadata { grid-template-columns: 1fr; }
   .buyer-material-page .mr-inventory-metadata > div:last-child { grid-column: auto; }
 }
+
+/* Phase 1: recorded Material Request and linked PR timeline. */
+.buyer-material-page .mr-timeline { display:grid; gap:8px; margin:12px 0 16px; padding:12px; background:#f7f7f8; border:1px solid #e2e2e5; border-radius:9px; }
+.buyer-material-page .mr-timeline > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:8px; align-items:start; }
+.buyer-material-page .mr-timeline dt { font-size:11px; line-height:1.4; color:#595959; }
+.buyer-material-page .mr-timeline dd { margin:0; font-size:12px; line-height:1.4; font-weight:600; color:#252525; overflow-wrap:anywhere; text-align:right; }
+.buyer-material-page .mr-timeline-remaining { padding-top:8px; border-top:1px solid #dedee2; }
+.buyer-material-page .mr-priority.mr-urgency-overdue, .buyer-material-page .mr-priority.mr-urgency-urgent { color:#a31b23; background:#ffebec; border-color:#ffb2b5; }
+.buyer-material-page .mr-priority.mr-urgency-high { color:#815108; background:#fff2d8; border-color:#f0d292; }
+.buyer-material-page .mr-priority.mr-urgency-normal { color:#176b38; background:#e5f7eb; border-color:#a3ddb3; }
+.buyer-material-page .mr-priority.mr-urgency-unknown, .buyer-material-page .mr-priority.mr-urgency-closed { color:#51535a; background:#eeeeef; border-color:#d5d7db; }
+.buyer-material-page .mr-timeline-remaining.mr-urgency-overdue dd, .buyer-material-page .mr-timeline-remaining.mr-urgency-urgent dd { color:#a31b23; }
+.buyer-material-page .mr-timeline-remaining.mr-urgency-high dd { color:#815108; }
+.buyer-material-page .mr-controls .mr-reset { display:inline-flex; align-items:center; justify-content:center; padding:11px 15px; background:#fff; color:#b5140e; border:1px solid #b5140e; border-radius:8px; text-decoration:none; min-height:40px; margin-left:0; }
+.buyer-material-page .mr-controls .mr-reset:hover { background:#fff2f3; }
+@media (max-width:380px) { .buyer-material-page .mr-timeline > div { grid-template-columns:1fr; gap:2px; } .buyer-material-page .mr-timeline dd { text-align:left; } }
+
+/* Phase 1 compact overview and detail dialog. */
+.buyer-material-page .mr-card { min-height:260px; }
+.buyer-material-page .mr-card-title { margin:20px 0 0; font-size:21px; }
+.buyer-material-page .mr-card .mr-lines { margin:14px 0 8px; }
+.buyer-material-page .mr-card .mr-item-name { font-size:15px; }
+.buyer-material-page .mr-summary-extra { color:#656565; font-size:12px; margin:0 0 8px; }
+.buyer-material-page .mr-compact-summary { display:grid; gap:5px; margin:6px 0 17px; font-size:12px; color:#595959; }
+.buyer-material-page .mr-summary-remaining { font-size:12px; color:#454545; overflow-wrap:anywhere; }
+.buyer-material-page .mr-summary-remaining.mr-urgency-overdue, .buyer-material-page .mr-summary-remaining.mr-urgency-urgent { color:#a31b23; }
+.buyer-material-page .mr-summary-remaining.mr-urgency-high { color:#815108; }
+.buyer-material-page .mr-card-actions .mr-convert { width:100%; }
+.buyer-material-page .mr-details-dialog { width:640px; max-width:min(94vw,640px); max-height:86vh; overflow-y:auto; margin:auto; box-sizing:border-box; }
+.buyer-material-page .mr-details-dialog .mr-modal-item span { overflow-wrap:anywhere; }
+.buyer-material-page .mr-details-dialog .mr-modal-actions button:disabled { opacity:.5; cursor:not-allowed; }
+
+
+/* Phase 1B: date-based Inventory priority. */
+.buyer-material-page .mr-priority.mr-urgency-high { color:#a31b23; background:#ffebec; border-color:#ffb2b5; }
+.buyer-material-page .mr-priority.mr-urgency-medium { color:#815108; background:#fff2d8; border-color:#f0d292; }
+.buyer-material-page .mr-priority.mr-urgency-low { color:#176b38; background:#e5f7eb; border-color:#a3ddb3; }
+.buyer-material-page .mr-timeline-remaining.mr-urgency-high dd, .buyer-material-page .mr-summary-remaining.mr-urgency-high { color:#a31b23; }
+.buyer-material-page .mr-timeline-remaining.mr-urgency-medium dd, .buyer-material-page .mr-summary-remaining.mr-urgency-medium { color:#815108; }
+.buyer-material-page .mr-timeline-remaining.mr-urgency-low dd, .buyer-material-page .mr-summary-remaining.mr-urgency-low { color:#176b38; }

@@ -296,6 +296,12 @@ $("supplierAvatar").alt = `${po.supplier_name || "Supplier"} logo`;
   function openDecision(decision) {
     if (busy || !currentPo || currentPo.status !== "pending_approval") return;
     currentDecision = decision;
+    const reason = $("auditPoReason");
+    const reject = decision === "reject";
+    reason.value = "";
+    reason.required = reject;
+    $("auditPoReasonWrap").hidden = !reject;
+    $("auditPoReasonWrap").style.display = reject ? "block" : "none";
     $("decisionCheck").checked = false;
     $("confirmDecision").disabled = true;
     set("decisionHeading", decision === "approve" ? "Approve Purchase Order" : "Reject Purchase Order");
@@ -309,6 +315,12 @@ $("supplierAvatar").alt = `${po.supplier_name || "Supplier"} logo`;
   async function submitDecision(event) {
     event.preventDefault();
     if (busy || !currentDecision || !currentPo || !$("decisionCheck").checked) return;
+    const remarks = currentDecision === "reject" ? $("auditPoReason").value.trim() : "";
+    if (currentDecision === "reject" && (!remarks || new TextEncoder().encode(remarks).length > 400)) {
+      toast("Enter a rejection reason (maximum 400 UTF-8 bytes).");
+      $("auditPoReason").focus();
+      return;
+    }
     busy = true;
     $("confirmDecision").disabled = true;
     try {
@@ -316,7 +328,7 @@ $("supplierAvatar").alt = `${po.supplier_name || "Supplier"} logo`;
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", Accept: "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ po_number: currentPo.po_number, decision: currentDecision })
+        body: JSON.stringify({ po_number: currentPo.po_number, decision: currentDecision, remarks })
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || "Unable to save PO decision.");

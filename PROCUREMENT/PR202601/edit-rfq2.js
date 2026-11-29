@@ -254,6 +254,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (purpose) purpose.textContent = pr.purpose || "No purpose provided.";
 
       document.title = `Create RFQ | ${pr.pr_number}`;
+      const actualHeader = document.getElementById('rfqActualPrNumber');
+      if (actualHeader) actualHeader.textContent = pr.pr_number;
       purchaseRequestReady = true;
       if (reviewSubmitBtn) reviewSubmitBtn.disabled = false;
     } catch (error) {

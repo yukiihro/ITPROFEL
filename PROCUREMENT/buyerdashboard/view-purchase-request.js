@@ -239,7 +239,7 @@ const images = {
       createTimelineItem({
         heading: "Draft",
         title: "Created the PR as Draft.",
-        description: "Not yet submitted for approval.",
+        description: "Purchase Request created.",
         date: request.created_at,
         completed: true
       })
@@ -258,12 +258,16 @@ const images = {
       );
     }
 
+    // Keep the actual Manager decision in the original timeline (no duplicate card).
+    const managerName = String(request.approved_by_name || "").trim();
+    const managerRemarks = String(request.manager_remarks || "").trim();
+    const rejectionReason = String(request.rejection_reason || "").trim();
     if (status === "approved") {
       timeline.append(
         createTimelineItem({
           heading: "Approved",
-          title: "Approved by Manager.",
-          description: "Purchase Request approved.",
+          title: managerName ? `Approved by ${managerName}.` : "Approved (approver not recorded).",
+          description: managerRemarks ? `Remarks: ${managerRemarks}` : "Purchase Request approved.",
           date: request.approved_at,
           completed: true
         })
@@ -271,11 +275,14 @@ const images = {
     }
 
     if (status === "rejected") {
+      const details = [];
+      if (rejectionReason) details.push(`Rejection reason: ${rejectionReason}`);
+      if (managerRemarks && managerRemarks !== rejectionReason) details.push(`Remarks: ${managerRemarks}`);
       timeline.append(
         createTimelineItem({
           heading: "Rejected",
-          title: "Purchase Request rejected.",
-          description: request.rejection_reason || "See the Manager for details.",
+          title: managerName ? `Rejected by ${managerName}.` : "Rejected (approver not recorded).",
+          description: details.join(" · ") || "Rejection reason not recorded.",
           date: request.approved_at
         })
       );

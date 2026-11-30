@@ -42,8 +42,8 @@ unset($_SESSION['redirect_guard']);
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>D.E.V.S · Finance Dashboard</title>
-    <link rel="stylesheet" href="style.css?v=20261130moneyoutaccounttype1">
-  <link rel="stylesheet" href="procurement_ap_inbox.css?v=3">
+    <link rel="stylesheet" href="style.css?v=20261130redtheme4">
+  <link rel="stylesheet" href="procurement_ap_inbox.css?v=4">
 </head>
 <body>
 
@@ -197,7 +197,7 @@ unset($_SESSION['redirect_guard']);
 
     <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="functions.js?v=20261130expensecategorytext1" defer></script>
-  <script src="procurement_ap_inbox.js?v=15" defer></script>
+    <script src="functions.js?v=20261130auditusername2" defer></script>
+  <script src="procurement_ap_inbox.js?v=16" defer></script>
 </body>
 </html>

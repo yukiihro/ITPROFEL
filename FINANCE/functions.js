@@ -8482,8 +8482,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const from = atDateFrom;
         const to = atDateTo;
         const rows = events.filter(e => {
-            const [email, role] = String(e.actor || '').split('|');
-            const text = `${email} ${role} ${e.action} ${e.entity} ${e.entityId ?? ''} ${e.details}`.toLowerCase();
+            const username = String(e.actor || '').trim();
+            const text = `${username} ${e.action} ${e.entity} ${e.entityId ?? ''} ${e.details}`.toLowerCase();
             const matchQ = !q || text.includes(q);
             const dateOnly = String(e.at || '').slice(0, 10);
             const matchDate = (!from || (dateOnly && dateOnly >= from)) &&
@@ -8509,13 +8509,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const pageRows = rows.slice(startIdx, startIdx + AT_ROWS_PER_PAGE);
 
             let rowsHtml = pageRows.map(e => {
-                const [email, role] = String(e.actor || '').split('|');
+                const username = String(e.actor || '').trim();
                 const status = atStatus(e.action);
                 const action = String(e.action || '').toLowerCase();
                 const detail = e.details
                     || (action === 'login' ? 'User signed in' : action === 'logout' ? 'User signed out' : '—');
                 return `<tr>
-                    <td class="at-user"><strong>${escapeHtml(role || email || '—')}</strong></td>
+                    <td class="at-user"><strong>${escapeHtml(username || '—')}</strong></td>
                     <td>${escapeHtml(atActionLabel(e.action) || '—')}</td>
                     <td>${escapeHtml(atModuleLabel(e.entity))}</td>
                     <td>${escapeHtml(String(e.entityId ?? '—'))}</td>

@@ -1658,7 +1658,8 @@ if ($action === 'audit' && $method === 'GET') {
     }
     $rows = db()->query(
         "SELECT at.log_id AS id, at.timestamp AS at, at.action, at.module AS entity,
-                at.record_id AS entityId, at.description AS details, at.new_value AS actor
+                at.record_id AS entityId, at.description AS details,
+                COALESCE(NULLIF(a.username, ''), at.new_value) AS actor
          FROM audit_trail at
          JOIN accounts a ON a.account_id = at.user_id
          JOIN employees e ON e.employee_id = a.employee_id

@@ -42,8 +42,7 @@
     panel.id = 'procurementApInbox';
     const head = el('div','proc-ap-head');
     const titles = el('div');
-    titles.append(el('h3','', 'Incoming from Procurement'),
-      el('p','', 'Invoice handoffs come from verified Inventory GRs or clearly labeled Buyer-entered Inventory Gmail reports. Finance must review Gmail evidence, supplier documents and VAT before posting.'));
+    titles.append(el('h3','', 'Incoming from Procurement'));
     const refresh = el('button','proc-ap-refresh','Refresh Incoming');
     refresh.type='button';refresh.addEventListener('click',load);
     head.append(titles,refresh);
@@ -54,8 +53,7 @@
     ['Procurement Invoice','PO / Supplier','Due Date','Amount (pre-VAT)','Status','Action'].forEach(t=>tr.append(el('th','',t)));
     const th = el('thead');th.append(tr);
     const tbody=el('tbody');tbody.id='procApRows';table.append(th,tbody);scroller.append(table);
-    const foot = el('p','proc-ap-foot','Receiving adds to a separate Finance AP inbox only. Use Post to Accounting to record the Finance AP entry after confirming VAT — it is saved as Unpaid in Accounts Payable (Finance will pay it later), with no separate financial transaction.');
-    panel.append(head,status,scroller,foot);
+    panel.append(head,status,scroller);
     parent.parentElement.insertBefore(panel,parent);
     load();
   }
@@ -91,7 +89,7 @@
         supplier:{name:r.supplier_name},due_date:r.due_date,amount_pre_vat:r.amount_pre_vat}});
     });
     if (!all.length) {
-      const tr=el('tr');const td=el('td','proc-ap-empty','No eligible Procurement invoices yet. This is expected before Inventory posts a real Goods Receipt and Procurement verifies an invoice.');td.colSpan=6;tr.append(td);rows.append(tr);return;
+      const tr=el('tr');const td=el('td','proc-ap-empty','No eligible Procurement invoices yet.');td.colSpan=6;tr.append(td);rows.append(tr);return;
     }
     all.forEach(r=>{
       const s=r.invoice_snapshot || {};
@@ -99,7 +97,10 @@
       const buyerEmailReport = s.three_way_match === 'BUYER_TRANSCRIBED_INVENTORY_EMAIL_PO_INVOICE_MATCH';
       const tr=el('tr');
       tr.append(el('td','',safeValue(s.invoice_number)));
-      const supplier=el('td');supplier.append(el('strong','',safeValue(s.po_number)),el('div','proc-ap-sub',safeValue(s.supplier?.name)));tr.append(supplier);
+      const poSupplier = [safeValue(s.po_number), safeValue(s.supplier?.name)]
+        .filter(v => v && v !== '—')
+        .join(' · ') || '—';
+      const supplier=el('td','',poSupplier);tr.append(supplier);
       tr.append(el('td','',safeValue(s.due_date)),el('td','',money(s.amount_pre_vat)));
       tr.append(el('td','',label(r,l)+(buyerEmailReport?' · Inventory Gmail (Buyer-entered)':'')));
       const action=el('td');

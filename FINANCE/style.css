@@ -5992,7 +5992,6 @@ input[type="search"]::-moz-search-cancel-button {
    FINANCE — remove subtext / secondary descriptions
    ============================================================ */
 @media screen {
-    .topbar-context span,
     #pageSubtitle,
     .fin-summary-title p,
     .fin-detail-sub,
@@ -6351,4 +6350,300 @@ input[type="search"]::-moz-search-cancel-button {
     .expenditure-type-payroll { color: #285ea1; background: #e8f0fb; }
     .expenditure-type-accounts-payable { color: #b26a00; background: #fdf3e1; }
     .expenditure-type-accounts-receivable { color: #1f7a55; background: #e7f6ee; }
+}
+
+/* ============================================================
+   RED THEME — brighter logo-inspired red, still readable.
+   Navigation carries the red; content stays light and readable.
+   Logo images and their containers are intentionally not restyled.
+   ============================================================ */
+@media screen {
+:root {
+    --ui-bg: #f7f4f5;
+    --ui-surface: #ffffff;
+    --ui-surface-muted: #fff7f8;
+    --ui-surface-strong: #fdeaed;
+    --ui-ink: #27272a;
+    --ui-ink-strong: #17171a;
+    --ui-muted: #6b6b73;
+    --ui-border: #f0dce0;
+    --ui-border-strong: #e1c0c6;
+    --ui-accent: #cf2f3a;
+    --ui-accent-dark: #a81f29;
+    --ui-accent-soft: #fff0f2;
+    --ui-shadow: 0 2px 10px rgba(150, 25, 35, 0.10);
+}
+
+html, body { background: var(--ui-bg) !important; }
+body { background: var(--ui-bg) !important; }
+.app-shell { background: var(--ui-bg); }
+
+.sidebar {
+    background: linear-gradient(180deg, #cf2f3a 0%, #a81f29 100%) !important;
+    color: #ffffff !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: none !important;
+}
+.sidebar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28) !important; }
+.nav-section,
+.nav-status { color: rgba(255, 255, 255, 0.72) !important; opacity: 1 !important; }
+.nav-item,
+.sidebar-footer .nav-item { color: rgba(255, 255, 255, 0.92) !important; }
+.nav-item:hover,
+.sidebar-footer .nav-item:hover { background: rgba(255, 255, 255, 0.12) !important; color: #ffffff !important; }
+.nav-item.active,
+.nav-item.active:hover {
+    background: rgba(255, 255, 255, 0.18) !important;
+    color: #ffffff !important;
+    transform: none !important;
+    padding-left: inherit !important;
+    box-shadow: none !important;
+}
+.nav-icon { color: rgba(255, 255, 255, 0.78) !important; }
+.nav-item:hover .nav-icon,
+.nav-item.active .nav-icon { color: #ffffff !important; }
+
+.brand-text,
+.brand-name,
+.brand-sub { color: #ffffff !important; }
+.brand-mark { background: #ffffff !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) !important; }
+
+.topbar {
+    background: linear-gradient(100deg, #d73540 0%, #c72834 55%, #a81f29 100%) !important;
+    color: #ffffff !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 2px 10px rgba(150, 25, 35, 0.14) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+.topbar-left h1,
+.topbar strong,
+.topbar-context span,
+.topbar-context strong,
+.topbar-date,
+.topbar-user-text strong { color: #ffffff !important; opacity: 1 !important; }
+.topbar-sub,
+.topbar-user-text small { color: rgba(255, 255, 255, 0.78) !important; }
+.topbar-icon-badge {
+    background: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.55) !important;
+    box-shadow: none !important;
+}
+.topbar-bell {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+}
+.topbar-bell:hover { background: rgba(255, 255, 255, 0.2) !important; }
+.notif-badge { background: #ffffff !important; color: var(--ui-accent) !important; }
+.avatar {
+    background: #ffffff !important;
+    color: var(--ui-accent) !important;
+    border-color: rgba(255, 255, 255, 0.7) !important;
+    box-shadow: none !important;
+}
+.avatar:hover { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18) !important; }
+
+.content { background: transparent !important; }
+.content-body { background: transparent !important; }
+
+.dash-card,
+.card,
+.coa-card,
+.fin-card,
+.fin-stat-card,
+.fin-filters-card,
+.cash-accounts-card,
+.cash-transactions-card,
+.payables-table-wrapper,
+.receivables-table-wrapper,
+.exd-card,
+.exd-stat,
+.expense-stat-card,
+.expense-records-card,
+.fin-detail-card,
+.dashboard-stat-card,
+.stat-card,
+.payment-summary-card,
+.pmh-stat,
+.pmh-table-card,
+.money-flow-card,
+.money-flow-period-card,
+.money-flow-total,
+.fin-summary-panel,
+.fin-summary-stat,
+.invoice-card,
+.export-card,
+.reference-dashboard-panels .card,
+.focus-block,
+.toolbar,
+.payroll-panel,
+.wip-panel {
+    background: var(--ui-surface) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow) !important;
+    color: var(--ui-ink) !important;
+}
+
+table thead th,
+.dash-table thead th,
+.data-table thead th,
+.coa-table thead th,
+.exd-table thead th,
+.emp-table thead th,
+.at-table thead th,
+.expense-table thead th,
+.tm13-table thead th,
+.dashboard-preview-table thead th,
+.fin-detail-table thead th,
+.cash-accounts-card table thead th,
+.cash-transactions-card table thead th,
+.fr-row-head {
+    background: var(--ui-surface-strong) !important;
+    color: var(--ui-accent-dark) !important;
+    border-bottom: 1px solid var(--ui-border-strong) !important;
+    font-weight: 700 !important;
+}
+tbody tr:hover td { background: var(--ui-surface-muted) !important; }
+
+.btn-primary,
+.dash-search button,
+.coa-export-top-btn,
+.coa-add-btn-top,
+.export-btn-export,
+.progress-btn-done,
+.fx-btn-solid,
+.sett-btn-save,
+.signup-submit {
+    background: var(--ui-accent) !important;
+    border-color: var(--ui-accent) !important;
+    color: #ffffff !important;
+}
+.btn-primary:hover,
+.dash-search button:hover,
+.coa-export-top-btn:hover,
+.coa-add-btn-top:hover,
+.export-btn-export:hover,
+.progress-btn-done:hover,
+.fx-btn-solid:hover,
+.sett-btn-save:hover,
+.signup-submit:hover {
+    background: var(--ui-accent-dark) !important;
+    border-color: var(--ui-accent-dark) !important;
+}
+.dash-filter-btn,
+.btn-ghost,
+.exd-export-btn,
+.coa-page-btn,
+.pmh-pill {
+    background: #ffffff !important;
+    border-color: var(--ui-border-strong) !important;
+    color: var(--ui-accent) !important;
+}
+.dash-filter-btn:hover,
+.btn-ghost:hover,
+.exd-export-btn:hover,
+.coa-page-btn:hover,
+.pmh-pill:hover { background: var(--ui-accent-soft) !important; }
+.coa-page-btn.is-active,
+.pmh-pill.active {
+    background: var(--ui-accent) !important;
+    border-color: var(--ui-accent) !important;
+    color: #ffffff !important;
+}
+
+.fin-summary-filters button:hover { background: var(--ui-surface-muted) !important; }
+.fin-summary-filters button.is-active {
+    background: var(--ui-accent-soft) !important;
+    color: var(--ui-accent-dark) !important;
+}
+
+.fin-stat-card .fin-stat-icon,
+.chip-red .fin-stat-icon {
+    background: var(--ui-accent-soft) !important;
+    color: var(--ui-accent) !important;
+}
+.chip-amber .fin-stat-icon { background: #fdf3e1 !important; color: #a96f1d !important; }
+.chip-green .fin-stat-icon { background: #e7f6ee !important; color: #1f7a55 !important; }
+.chip-blue .fin-stat-icon { background: #e8f0fb !important; color: #285ea1 !important; }
+
+.view-modal-left,
+.voucher-left,
+.modal-split-left,
+.emp-view-left,
+.tm13-head,
+.expense-records-header,
+.dashboard-stat-card.stat-card-1,
+.stat-card:first-child,
+.pending-leave-panel,
+.expense-stat-dark {
+    background: linear-gradient(150deg, #cf2f3a 0%, #a81f29 100%) !important;
+    color: #ffffff !important;
+}
+.modal.receivable-view-modal .view-modal-left,
+.modal.modal-split.receivable-view-modal .view-modal-left,
+.modal.voucher-modal .voucher-left,
+.modal.tm13-calc-modal .tm13-head {
+    background: linear-gradient(150deg, #cf2f3a 0%, #a81f29 100%) !important;
+    color: #ffffff !important;
+}
+.view-modal-left h2,
+.view-modal-left h3,
+.view-modal-left p,
+.voucher-left h2,
+.voucher-left h3,
+.voucher-left p,
+.modal-split-left h2,
+.modal-split-left h3,
+.modal-split-left p,
+.emp-view-left h2,
+.emp-view-left h3,
+.emp-view-left p,
+.tm13-head-text h3,
+.tm13-head-text p,
+.dashboard-stat-card.stat-card-1 .label,
+.dashboard-stat-card.stat-card-1 .value,
+.dashboard-stat-card.stat-card-1 h3,
+.stat-card:first-child .label,
+.stat-card:first-child .value,
+.stat-card:first-child .meta,
+.pending-leave-panel h3,
+.pending-leave-panel p { color: #ffffff !important; }
+.modal-split-left::before { background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, transparent 65%) !important; }
+.tm13-gear { background: rgba(255, 255, 255, 0.16) !important; color: #ffffff !important; }
+.tm13-x { color: rgba(255, 255, 255, 0.85) !important; }
+.tm13-x:hover { background: rgba(255, 255, 255, 0.16) !important; color: #ffffff !important; }
+.tm13-wrap { background: var(--ui-surface-muted) !important; }
+.modal.modal-split.receivable-view-modal .view-modal-right,
+.voucher-right { background: var(--ui-surface) !important; }
+.wip-icon { background: var(--ui-accent-soft) !important; color: var(--ui-accent) !important; }
+
+/* Consistent bold typography for every text element inside cards/panels. */
+:is(.dash-card, .card, .coa-card, .fin-card, .fin-stat-card, .fin-filters-card,
+    .cash-accounts-card, .cash-transactions-card, .payables-table-wrapper,
+    .receivables-table-wrapper, .exd-card, .exd-stat, .expense-stat-card,
+    .expense-records-card, .fin-detail-card, .dashboard-stat-card, .stat-card,
+    .payment-summary-card, .pmh-stat, .pmh-table-card, .money-flow-card,
+    .money-flow-period-card, .money-flow-total, .fin-summary-panel,
+    .fin-summary-stat, .invoice-card, .export-card, .focus-block, .toolbar,
+    .payroll-panel, .wip-panel, .pending-leave-panel, .expense-records-header,
+    .view-modal-left, .voucher-left, .modal-split-left, .emp-view-left,
+    .tm13-head) * { font-weight: 700 !important; }
+
+/* Page-level headings are redundant with the sidebar; keep card/section labels. */
+.coa-page-header,
+.emp-page-title,
+.section-title h2,
+.section-title .hint,
+.settings-header,
+.wip-panel h2 { display: none !important; }
+.emp-page-header {
+    min-height: 0 !important;
+    margin: 0 0 12px !important;
+    padding: 0 !important;
+    justify-content: flex-end !important;
+}
+.section-title { min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
 }

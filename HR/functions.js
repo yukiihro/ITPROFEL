@@ -4275,14 +4275,14 @@ document.addEventListener('DOMContentLoaded', () => {
             atCurrentPage = Math.min(Math.max(1, atCurrentPage), totalPages);
             const pageRows = rows.slice((atCurrentPage - 1) * AT_ROWS_PER_PAGE, atCurrentPage * AT_ROWS_PER_PAGE);
             let rowsHtml = pageRows.map(e => {
-                const [email, role] = String(e.actor || '').split('|');
+                const username = String(e.actor || '').trim();
                 const action = String(e.action || '').toLowerCase();
                 const status = action.includes('reject') || action.includes('fail') || action.includes('delete')
                     ? ['Rejected', 'failed'] : action.includes('approve') ? ['Approved', 'approved'] : ['Completed', 'completed'];
                 const date = new Date(String(e.at || '').replace(' ', 'T'));
                 const dateText = Number.isNaN(date.getTime()) ? String(e.at || '—') : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
                 return `<tr>
-                    <td class="at-user"><strong>${escapeHtml(role || email || '—')}</strong></td>
+                    <td class="at-user"><strong>${escapeHtml(username || '—')}</strong></td>
                     <td>${escapeHtml(String(e.action || '—').replace(/_/g, ' '))}</td>
                     <td>${escapeHtml(e.entity || '—')}</td>
                     <td>${escapeHtml(String(e.entityId ?? '—'))}</td>

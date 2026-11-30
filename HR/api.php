@@ -1407,16 +1407,7 @@ if ($action === 'audit' && $method === 'GET') {
     $rows = db()->query(
         "SELECT t.log_id AS id, t.timestamp AS at, t.action, t.module AS entity,
                 t.record_id AS entityId, t.description AS details,
-                CONCAT(a.username, '|', CASE e.department 
-                    WHEN 1 THEN 'Finance' 
-                    WHEN 2 THEN 'HR'
-                    WHEN 3 THEN 'Administration' 
-                    WHEN 5 THEN 'Procurement' 
-                    WHEN 6 THEN 'Inventory' 
-                    WHEN 7 THEN 'Sales' 
-                    WHEN 8 THEN 'Production'
-                    ELSE '' 
-                END, ' ', a.position) AS actor
+                COALESCE(NULLIF(a.username, ''), t.new_value) AS actor
          FROM audit_trail t
          INNER JOIN accounts a ON a.account_id = t.user_id
          INNER JOIN employees e ON e.employee_id = a.employee_id

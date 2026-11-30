@@ -158,6 +158,22 @@ document.addEventListener('DOMContentLoaded', () => {
         return effectiveRecordStatus(rec);
     };
 
+    // Financial Transactions keep their stored status (Completed) so AP progress
+    // can still count them, but an AP payment that does not settle the bill is
+    // displayed as Partially Paid everywhere in the Finance UI.
+    const financialTransactionStatus = (tx) => {
+        const stored = String(tx?.status || '').trim() || 'Completed';
+        if (!isApPaymentDescription(tx?.description)) return stored;
+        const ref = String(tx?.reference || '').trim().toLowerCase();
+        if (!tx?.payableId && !ref) return stored;
+        const payable = (store.payables || []).find(p =>
+            (tx.payableId && String(p.id) === String(tx.payableId))
+            || (ref && String(p.invoice || '').trim().toLowerCase() === ref)
+        );
+        if (!payable) return stored;
+        return payableStatus(payable) === 'Partially Paid' ? 'Partially Paid' : stored;
+    };
+
     // Payroll progress is derived from the HR payroll net pay and the Finance
     // transactions linked to that payroll, so repeated partial payments work.
     const payrollAmountPaid = (rec) => {
@@ -372,7 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
        missing here, which is why they could sit on old values. */
     const FIN_REFRESHABLE_PAGES = [
         'dashboard', 'chartAccounts', 'payables', 'receivables', 'cashBank',
-        'expenses', 'financialReports', 'financialTransactions',
+        'expenses', 'expenditure', 'financialReports', 'financialTransactions',
         'paymentManagement'
     ];
 
@@ -381,7 +397,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const snapshot = () => JSON.stringify([
             store.accounts, store.receivables, store.payables, store.cashBank,
             store.expenses, store.transactions, store.payments, store.cashFlow,
-            salesInvoiceSyncWarning
+            salesInvoiceSyncWarning, payrollRecords
         ]);
         const before = snapshot();
         await syncStateFromServer();
@@ -393,7 +409,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderPage(page);
     }
 
-    function saveStore() {
+    function saveStore({ throwOnError = false } = {}) {
         try {
             localStorage.setItem(STORE_KEY, JSON.stringify(store));
         } catch (e) {
@@ -422,7 +438,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return apiRequest('state', {
             method: 'POST',
             body: JSON.stringify({ state: payload })
-        }).catch((err) => { console.warn('State sync failed:', err); });
+        }).catch((err) => {
+            console.warn('State sync failed:', err);
+            if (throwOnError) throw err;
+        });
     }
 
     const canManageRecords = () => {
@@ -469,7 +488,10 @@ document.addEventListener('DOMContentLoaded', () => {
         payables: 'finPayables',
         receivables: 'finReceivables',
         cashBank: 'finCashBank',
+        moneyIn: 'finMoneyIn',
+        moneyOut: 'finMoneyOut',
         expenses: 'finExpenses',
+        expenditure: 'finExpenditure',
         quotations: 'finQuotations',
         financialReports: 'finFinancialReports',
         paymentManagement: 'finPaymentManagement',
@@ -585,11 +607,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             button.addEventListener('click', () => {
                 const entity = button.dataset.export;
-                const filename = `${entity}-${todayDateString()}.csv`;
+                const filename = `${entity}-${todayDateString()}.xlsx`;
                 runExportProgress({
                     filename: filename,
-                    format: 'csv',
-                    onDownload: () => downloadExport(entity, button, 'csv')
+                    format: 'xlsx',
+                    onDownload: () => downloadExport(entity, button, 'xlsx')
                 });
             });
         });
@@ -684,6 +706,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (currentPage === 'payables') { finResetPage('ap'); renderPayableRows(); }
                 if (currentPage === 'quotations') { finResetPage('qtn'); renderQuotationRows(); }
                 if (currentPage === 'cashBank') { finResetPage('cb'); finResetPage('cbRecent'); renderCashBankRows(); }
+                if (currentPage === 'expenditure') { finResetPage('expenditure'); renderExpenditureRows(); }
+                if (currentPage === 'moneyIn' || currentPage === 'moneyOut') {
+                    finResetPage(currentPage === 'moneyIn' ? 'mfFlowIn' : 'mfFlowOut');
+                    renderMoneyFlowTable();
+                }
                 if (currentPage === 'expenses') { finResetPage('exp'); renderExpenseRows(); }
                 if (currentPage === 'payables' && dropdown.dataset.id === 'apViewMode') {
                     setPayablesViewMode(val);
@@ -698,7 +725,18 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-    async function downloadExport(entity, button, format = 'csv') {
+    function saveBlobAsFile(blob, filename) {
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 100);
+    }
+
+    async function downloadExport(entity, button, format = 'xlsx') {
         if (!canExportRecords()) {
             toast('Your role cannot export records.', 'error');
             return;
@@ -722,16 +760,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     toast('Please allow pop-ups to export PDF.', 'error');
                 }
             } else {
-                // If CSV, download as a file
                 const blob = await response.blob();
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(blob);
-                link.download = `${entity}-${todayDateString()}.csv`;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                setTimeout(() => URL.revokeObjectURL(link.href), 100);
-                toast('CSV export downloaded.');
+                const ext = format === 'xlsx' ? 'xlsx' : 'csv';
+                saveBlobAsFile(blob, `${entity}-${todayDateString()}.${ext}`);
+                toast(format === 'xlsx' ? 'Styled Excel workbook downloaded.' : 'CSV export downloaded.');
             }
         } catch (error) {
             toast(error.message, 'error');
@@ -1133,7 +1165,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const pillClass = (status) => {
         const s = String(status).toLowerCase();
         if (['active', 'present', 'approved', 'processed', 'posted', 'paid', 'ready', 'credit', 'completed'].includes(s)) return 'success';
-        if (['pending', 'late', 'review', 'for review', 'due', 'on hold', 'debit'].includes(s)) return 'warning';
+        if (['pending', 'late', 'review', 'for review', 'due', 'on hold', 'debit',
+             'partial', 'partially paid'].includes(s)) return 'warning';
         if (['open', 'on leave', 'scheduled'].includes(s)) return 'info';
         if (['overdue', 'rejected', 'terminated', 'failed'].includes(s)) return 'danger';
         return 'neutral';
@@ -1143,7 +1176,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const s = String(status).toLowerCase();
         if (['completed', 'paid', 'present', 'active', 'credit', 'ready'].includes(s)) return 'paid';
         if (['approved', 'processed', 'posted', 'closed'].includes(s)) return 'approved';
-        if (['pending', 'due', 'review', 'for review', 'on hold', 'late', 'debit'].includes(s)) return 'pending';
+        if (['pending', 'due', 'review', 'for review', 'on hold', 'late', 'debit',
+             'partial', 'partially paid'].includes(s)) return 'pending';
         if (['processing', 'ongoing', 'scheduled', 'open', 'on leave'].includes(s)) return 'processing';
         if (['failed', 'rejected', 'overdue', 'reversed', 'terminated'].includes(s)) return 'failed';
         return 'other';
@@ -1357,7 +1391,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const raw = String(status || '').trim();
         const s = raw.toLowerCase();
         let cls = 'is-fulfilling';
-        if (/paid|approved|completed|complete|posted|reconciled|active/.test(s)) cls = 'is-paid';
+        if (/partial/.test(s)) cls = 'is-fulfilling';
+        else if (/paid|approved|completed|complete|posted|reconciled|active/.test(s)) cls = 'is-paid';
         else if (/overdue|failed|reject|void|late|cancel/.test(s)) cls = 'is-overdue';
         else if (/pending|draft|partial|scheduled/.test(s)) cls = 'is-pending';
         return `<span class="status-text ${cls}">${escapeHtml(raw || '—')}</span>`;
@@ -1450,7 +1485,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ['Source', escapeHtml(tx.source || '—')],
                 ['Description', escapeHtml(tx.description || '—')],
                 ['Account', escapeHtml(transactionAccountText(tx))],
-                ['Status', finStatusText(tx.status)],
+                ['Status', finStatusText(financialTransactionStatus(tx))],
                 ['Amount', `<span class="fin-detail-amount">${peso(tx.amount)}</span>`]
             ], 'Amount', peso(tx.amount));
     }
@@ -1895,7 +1930,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="exd-foot">
                     <button class="exd-export-btn" type="button" id="pmExportBtn">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 11l4 4 4-4M3 21h18"/></svg>
-                        Export CSV
+                        Export Excel
                     </button>
                 </div>` : ''}
             </section>
@@ -2245,14 +2280,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const headers = columns.map(c => c.label);
             const csvRows = rows.map(row => columns.map(c => c.value(row)));
             const stamp = todayDateString();
-            const filename = `DEVS_PaymentHistory_${stamp}.csv`;
+            const filename = `DEVS_PaymentHistory_${stamp}.xlsx`;
 
             runExportProgress({
                 filename: filename,
                 format: 'csv',
                 onDownload: () => {
-                    pmExportCsv(filename, headers, csvRows);
-                    toast('CSV export downloaded.', 'success');
+                    pmExportXlsx(filename, headers, csvRows);
+                    toast('Styled Excel workbook downloaded.', 'success');
                 }
             });
         });
@@ -2293,24 +2328,29 @@ document.addEventListener('DOMContentLoaded', () => {
         return range === 'all' ? all : pmFilteredRows(all);
     }
 
-    function pmExportCsv(filename, headers, rows) {
-        const quote = (value) => {
-            let str = String(value ?? '');
-            // Force Excel to treat dates as plain text by prefixing with a tab
-            if (/^\d{4}-\d{2}-\d{2}$/.test(str) || /^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(str)) {
-                str = `\t${str}`;
-            }
-            return `"${str.replace(/"/g, '""')}"`;
-        };
-        const csv = [headers, ...rows].map(row => row.map(quote).join(',')).join('\r\n');
-        const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = filename.replace(/\.pdf$/i, '.csv');
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(link.href), 100);
+    function pmExportXlsx(filename, headers, rows) {
+        const title = String(filename).includes('History') ? 'Payment History' : 'Payment Records';
+        const info = reportInfo('PAY', title);
+        const moneyIndex = headers.findIndex(h => /amount/i.test(String(h)));
+        const columns = headers.map((label, i) => ({ key: `c${i}`, label, value: row => row[i] }));
+        downloadStyledXlsx({
+            filename: filename.replace(/\.(csv|xls|xlsx|pdf)$/i, '.xlsx'),
+            title: `${title} Report`,
+            metaLines: [
+                'D.E.V.S Management Inc.',
+                title,
+                `Report ID: ${info.id}`,
+                `Generated On: ${info.generatedOn}`,
+                `Generated By: ${info.generatedBy}`
+            ],
+            columns,
+            rows,
+            moneyKeys: moneyIndex >= 0 ? [`c${moneyIndex}`] : [],
+            total: moneyIndex >= 0
+                ? rows.reduce((sum, row) => sum + Number(String(row[moneyIndex] ?? 0).replace(/[₱,\s]/g, '') || 0), 0)
+                : null,
+            totalLabel: 'TOTAL'
+        });
     }
 
     function pmExportPdf(filename, headers, rows) {
@@ -2468,7 +2508,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const rows = sourceRows.map(row => selectedColumns.map(column => column.value(row)));
             const stamp = todayDateString();
-            const filename = `DEVS_${isHistory ? 'PaymentHistory' : 'PaymentRecords'}_${stamp}.${format === 'pdf' ? 'pdf' : 'csv'}`;
+            const filename = `DEVS_${isHistory ? 'PaymentHistory' : 'PaymentRecords'}_${stamp}.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
 
             overlay.remove();
             pmShowExportProgress({
@@ -2481,8 +2521,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (format === 'pdf') {
                         if (pmExportPdf(filename, headers, rows)) toast('PDF export opened for printing.');
                     } else {
-                        pmExportCsv(filename, headers, rows);
-                        toast('CSV export downloaded.', 'success');
+                        pmExportXlsx(filename, headers, rows);
+                        toast('Styled Excel workbook downloaded.', 'success');
                     }
                 }
             });
@@ -2569,7 +2609,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const total    = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
         const moneyIn  = incoming.reduce((s, r) => s + Number(r.amount || 0), 0);
         const moneyOut = outgoing.reduce((s, r) => s + Number(r.amount || 0), 0);
-        const pending  = rows.filter(r => r.status === 'Pending' || r.status === 'Approved').length;
 
         // Money In/Out rows are rendered by renderTxFlowRows() (searchable and
         // paginated, same rich row style as the Cash / Bank page).
@@ -2577,8 +2616,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const stats = [
             ['Total Transactions', peso(total),    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6"/></svg>'],
             ['Money In',           peso(moneyIn),  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5 12 8l3.5 3.5"/></svg>'],
-            ['Money Out',          peso(moneyOut), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5 12 16l3.5-3.5"/></svg>'],
-            ['Pending',            pending,        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg>']
+            ['Money Out',          peso(moneyOut), '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5 12 16l3.5-3.5"/></svg>']
         ];
 
         return `
@@ -2586,9 +2624,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 <h2>Financial Transaction</h2>
             </div>
 
-            <div class="fin-stat-grid">
+            <div class="fin-stat-grid fin-tx-stat-grid">
                 ${stats.map((stat, index) => `
-                    <div class="fin-stat-card fin-tx-stat tx-stat-${index === 0 ? 'total' : index === 1 ? 'in' : index === 2 ? 'out' : 'pending'} ${index === 0 ? 'fin-stat-card-highlight' : ''}">
+                    <div class="fin-stat-card fin-tx-stat tx-stat-${index === 0 ? 'total' : index === 1 ? 'in' : 'out'} ${index === 0 ? 'fin-stat-card-highlight' : ''}">
                         <div class="fin-stat-head">
                             <span class="fin-stat-icon">${stat[2]}</span>
                             <span class="fin-stat-label">${stat[0]}</span>
@@ -2649,8 +2687,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </button>
                         <ul class="custom-filter-menu">
                             <li data-value="Completed">Completed</li>
-                            <li data-value="Approved">Approved</li>
-                            <li data-value="Pending">Pending</li>
+                            <li data-value="Partially Paid">Partially Paid</li>
                             <li data-value="Failed">Failed</li>
                         </ul>
                     </div>
@@ -2847,7 +2884,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function cashFlowLists() {
         const txRows = store.transactions || [];
         const flow = store.cashFlow || {};
-        const mapFlow = (r) => ({ date: r.date, amount: r.amount, reference: r.reference, description: r.description, source: r.source });
+        const mapFlow = (r) => ({ id: r.id, date: r.date, amount: r.amount, reference: r.reference, description: r.description, source: r.source });
         const incoming = Array.isArray(flow.in) ? flow.in.map(mapFlow) : txRows.filter(r => String(r.source || '').toLowerCase() === 'sales').map(mapFlow);
         const outgoing = Array.isArray(flow.out) ? flow.out.map(mapFlow) : txRows.filter(r => String(r.source || '').toLowerCase() !== 'sales').map(mapFlow);
         return { incoming, outgoing };
@@ -2881,6 +2918,256 @@ document.addEventListener('DOMContentLoaded', () => {
             pagId: '#cbOutFlowPagination', query: $('#cbOutFlowSearch')?.value || '',
             emptyText: 'No outgoing transactions'
         });
+    }
+
+    /* Dedicated Money In / Money Out pages use exactly the same cash-flow
+       lists as the Cash / Bank breakdown, so totals and rows always match. */
+    const moneyFlowViewRows = {};
+
+    function moneyFlowPageRows(kind) {
+        const { incoming, outgoing } = cashFlowLists();
+        return kind === 'out' ? outgoing : incoming;
+    }
+
+    function moneyFlowSum(rows) {
+        return rows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+    }
+
+    /* Cash / Bank collection rows carry a "Received by Bank" note at the end
+       of their description. On the Money pages that note gets its own column,
+       so the transaction text stays clean. */
+    function moneyFlowReceivedBy(row) {
+        return /received\s+by\s+bank/i.test(String(row?.description || ''))
+            ? 'Bank'
+            : '—';
+    }
+    function moneyFlowTransactionText(row) {
+        const text = String(row?.description || '')
+            .replace(/\s*(?:·|[-–—])?\s*received\s+by\s+bank\s*$/i, '')
+            .trim();
+        return text || String(row?.reference || '') || 'Transaction';
+    }
+
+    /* Money Out reports which cash/bank account paid the transaction. The
+       cash-flow rows do not carry that field, so resolve it from the matching
+       ledger row and then from the account name/type. */
+    function moneyFlowAccountType(row) {
+        const tx = (store.transactions || []).find(t => String(t.id) === String(row?.id));
+        const code = String(tx?.accountCode ?? row?.accountCode ?? '');
+        const account = (store.accounts || []).find(a => String(a.code) === code);
+        const text = `${account?.name || ''} ${account?.type || ''} ${row?.account || ''} ${tx?.account || ''}`;
+        if (/cash/i.test(text)) return 'Cash';
+        if (/bank/i.test(text)) return 'Bank';
+        return '—';
+    }
+
+    function moneyFlowExtraLabel(kind) {
+        return kind === 'out' ? 'Account Type' : 'Received By';
+    }
+    function moneyFlowExtraValue(row, kind) {
+        return kind === 'out' ? moneyFlowAccountType(row) : moneyFlowReceivedBy(row);
+    }
+
+    /* Current week (Monday-Sunday), month, and year totals. Each entry keeps
+       its own transactions so the UI can show what happened and how much. */
+    function moneyFlowPeriods(kind) {
+        const rows = moneyFlowPageRows(kind);
+        const now = new Date();
+        const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+        const mondayOffset = (now.getDay() + 6) % 7;
+        const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset);
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const yearStart = new Date(now.getFullYear(), 0, 1);
+        const parsed = (r) => new Date(String(r.date || '').replace(' ', 'T'));
+        const inRange = (r, start) => {
+            const d = parsed(r);
+            return !Number.isNaN(d.getTime()) && d >= start && d <= end;
+        };
+        const fmt = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        return [
+            { key: 'week', label: 'This Week',  range: `${fmt(weekStart)} - ${fmt(end)}`, rows: rows.filter(r => inRange(r, weekStart)) },
+            { key: 'month', label: 'This Month', range: now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), rows: rows.filter(r => inRange(r, monthStart)) },
+            { key: 'year', label: 'This Year',  range: String(now.getFullYear()), rows: rows.filter(r => inRange(r, yearStart)) }
+        ];
+    }
+
+    function viewMoneyFlowItem(item, kind) {
+        finDetailModal(
+            kind === 'in' ? 'Money In Details' : 'Money Out Details',
+            'Cash / Bank money movement',
+            ['Date', 'Department', 'Reference', 'Transaction', moneyFlowExtraLabel(kind), 'Amount'],
+            [[
+                escapeHtml(item.date || '—'),
+                escapeHtml(item.source || 'General'),
+                escapeHtml(item.reference || '—'),
+                escapeHtml(moneyFlowTransactionText(item)),
+                escapeHtml(moneyFlowExtraValue(item, kind)),
+                `<span class="fin-detail-amount">${peso(item.amount)}</span>`
+            ]],
+            kind === 'in' ? 'Money in' : 'Money out',
+            peso(item.amount)
+        );
+    }
+
+    function viewMoneyFlowPeriod(period, kind) {
+        finDetailModal(
+            `${period.label} ${kind === 'in' ? 'Money In' : 'Money Out'}`,
+            period.range,
+            ['Date', 'Department', 'Reference', 'Transaction', moneyFlowExtraLabel(kind), 'Amount'],
+            period.rows.map(r => [
+                escapeHtml(r.date || '—'),
+                escapeHtml(r.source || 'General'),
+                escapeHtml(r.reference || '—'),
+                escapeHtml(moneyFlowTransactionText(r)),
+                escapeHtml(moneyFlowExtraValue(r, kind)),
+                `<span class="fin-detail-amount">${peso(r.amount)}</span>`
+            ]),
+            `Total ${kind === 'in' ? 'money in' : 'money out'}`,
+            peso(moneyFlowSum(period.rows))
+        );
+    }
+
+    function buildMoneyFlowPage(kind) {
+        const isIn = kind !== 'out';
+        const title = isIn ? 'Money In' : 'Money Out';
+        const items = moneyFlowPageRows(kind);
+        const periods = moneyFlowPeriods(kind);
+        const departments = [...new Set(items
+            .map(r => String(r.source || 'General').trim())
+            .filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+        return `
+            <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
+                <h2>${title}</h2>
+            </div>
+
+            <div class="payables-table-wrapper">
+                <div class="payables-top-header">
+                    <div class="payables-header-left">
+                        <div class="search-wrap">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#888" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            <input type="search" id="mfFlowSearch" placeholder="Search ${title}…" aria-label="Search ${title}" />
+                        </div>
+                        <div class="custom-filter-dropdown money-flow-dept-filter" data-id="mfDepartment">
+                            <button type="button" class="custom-filter-btn" data-value="" data-default-text="Department" style="height:38px;min-width:140px;">
+                                <span class="cfb-text">Department</span>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <ul class="custom-filter-menu">
+                                ${departments.map(dept => `<li data-value="${escapeHtml(dept)}">${escapeHtml(dept)}</li>`).join('')}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-wrap payables-table-scroll">
+                    <table class="payables-full-table" id="mfFlowTable" data-kind="${kind}">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Department</th>
+                                <th>Reference</th>
+                                <th>Transaction</th>
+                                <th>${moneyFlowExtraLabel(kind)}</th>
+                                <th style="text-align:right;">Amount</th>
+                                <th style="text-align:center;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mfFlowTbody">
+                            <tr><td colspan="7"><div class="empty-state"><p>Loading ${title.toLowerCase()}…</p></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <footer class="coa-pagination" id="mfFlowPagination" style="margin-top:0;"></footer>
+            </div>
+
+            <div class="money-flow-period-grid" id="mfPeriodSummary">
+                ${periods.map(p => {
+                    const periodRows = p.rows;
+                    const periodTotal = moneyFlowSum(periodRows);
+                    const rowsHtml = periodRows.length
+                        ? periodRows.map(r => {
+                            const desc = moneyFlowTransactionText(r);
+                            return `
+                                <tr>
+                                    <td>${escapeHtml(r.date || '—')}</td>
+                                    <td>${escapeHtml(r.source || 'General')}</td>
+                                    <td title="${escapeHtml(desc)}">${escapeHtml(desc)}</td>
+                                    <td class="mf-received-by">${escapeHtml(moneyFlowExtraValue(r, kind))}</td>
+                                    <td style="text-align:right;"><span class="money-flow-period-amount">${peso(r.amount)}</span></td>
+                                </tr>`;
+                        }).join('')
+                        : `<tr><td colspan="5" class="money-flow-period-empty">No transactions in this period.</td></tr>`;
+                    return `
+                        <section class="money-flow-period-card ${isIn ? 'is-in' : 'is-out'}">
+                            <div class="money-flow-head">
+                                <h3>${escapeHtml(p.label)}</h3>
+                                <span class="money-flow-total">${peso(periodTotal)}</span>
+                            </div>
+                            <div class="money-flow-period-range">${escapeHtml(p.range)}</div>
+                            <div class="table-wrap money-flow-period-table-wrap">
+                                <table class="money-flow-period-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Department</th>
+                                            <th>Transaction</th>
+                                            <th>${moneyFlowExtraLabel(kind)}</th>
+                                            <th style="text-align:right;">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${rowsHtml}</tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <th colspan="4">Total ${title}</th>
+                                            <td style="text-align:right;">${peso(periodTotal)}</td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                            <button type="button" class="btn btn-subtle money-flow-period-btn" data-mf-period="${p.key}">
+                                View details
+                            </button>
+                        </section>`;
+                }).join('')}
+            </div>
+        `;
+    }
+
+    function renderMoneyFlowTable() {
+        const table = $('#mfFlowTable');
+        const tbody = $('#mfFlowTbody');
+        if (!table || !tbody) return;
+        const kind = table.dataset.kind === 'out' ? 'out' : 'in';
+        const pageKey = kind === 'in' ? 'mfFlowIn' : 'mfFlowOut';
+        const q = ($('#mfFlowSearch')?.value || '').trim().toLowerCase();
+        const department = $('.custom-filter-dropdown[data-id="mfDepartment"] .custom-filter-btn')?.dataset.value || '';
+        const filtered = moneyFlowPageRows(kind)
+            .filter(r => !department || String(r.source || 'General') === department)
+            .filter(r => !q || `${r.source || ''} ${r.reference || ''} ${r.description || ''} ${r.date || ''} ${r.amount ?? ''} ${moneyFlowExtraValue(r, kind)}`
+                .toLowerCase().includes(q))
+            .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+        if (!filtered.length) {
+            moneyFlowViewRows[pageKey] = [];
+            tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><p>No ${kind === 'in' ? 'incoming' : 'outgoing'} transactions match the current filters.</p></div></td></tr>`;
+            renderFinPagination('#mfFlowPagination', pageKey, 0);
+            return;
+        }
+
+        const { totalPages, pageRows } = finSlice(pageKey, filtered);
+        moneyFlowViewRows[pageKey] = pageRows;
+        tbody.innerHTML = pageRows.map((r, index) => `
+            <tr>
+                <td>${escapeHtml(r.date || '')}</td>
+                <td>${escapeHtml(r.source || 'General')}</td>
+                <td>${escapeHtml(r.reference || '—')}</td>
+                <td>${escapeHtml(moneyFlowTransactionText(r))}</td>
+                <td class="mf-received-by">${escapeHtml(moneyFlowExtraValue(r, kind))}</td>
+                <td style="text-align:right;"><span class="flow-amount ${kind === 'in' ? 'is-in' : 'is-out'}">${peso(r.amount)}</span></td>
+                <td style="text-align:center;"><button type="button" class="btn btn-subtle mf-view-btn" data-mf-view="${index}" data-mf-page="${pageKey}">View</button></td>
+            </tr>`).join('');
+        tbody.innerHTML += finSpacerRows(FIN_ROWS_PER_PAGE - pageRows.length, 7);
+        renderFinPagination('#mfFlowPagination', pageKey, totalPages);
     }
 
     function renderTransactionRows() {
@@ -2934,8 +3221,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // Category keeps the old Accounts Payable description filter.
             const matchCategory = !category || r.description === category
                 || (category === 'Accounts Payable' && r.description === 'Supplier Pay');
-            // Status filters the real transaction status shown in the table.
-            const matchSt = !statusFilter || String(r.status || '') === statusFilter;
+            // Status filters the displayed status, including derived Partially Paid.
+            const matchSt = !statusFilter || financialTransactionStatus(r) === statusFilter;
             return matchQ && matchS && matchT && matchCategory && matchSt;
         }).sort((a, b) =>
             String(b.date || '').localeCompare(String(a.date || ''))
@@ -2951,6 +3238,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tbody.innerHTML = pageRows.map(r => {
             const isMoneyIn = String(r.source || '').toLowerCase() === 'sales';
+            const displayStatus = financialTransactionStatus(r);
             const accountText = transactionAccountText(r);
             // Collection rows come from payment_transactions, not the editable
             // ledger, so they render without a View action.
@@ -2970,7 +3258,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td>${escapeHtml(accountText)}</td>
                     <td>${escapeHtml(r.description)}</td>
                     <td class="exd-amount">${peso(r.amount)}</td>
-                    <td><span class="exd-status exd-status-${statusKey(r.status)}">${escapeHtml(r.status)}</span></td>
+                    <td><span class="exd-status exd-status-${statusKey(displayStatus)}">${escapeHtml(displayStatus)}</span></td>
                     <td style="text-align:center;">${actionCell}</td>
                 </tr>
             `;
@@ -2985,20 +3273,24 @@ document.addEventListener('DOMContentLoaded', () => {
        payroll created in HR appears here on its own. Finance only records the
        payment, which is what marks the row as Paid. */
     let payrollRecords = [];
-    let payrollRecordsLoading = false;
+    let payrollRecordsPromise = null;
 
-    async function loadPayrollRecords() {
-        if (payrollRecordsLoading) return;
-        payrollRecordsLoading = true;
-        try {
-            const res = await apiRequest('payroll_records');
-            payrollRecords = Array.isArray(res?.payroll) ? res.payroll : [];
-            populatePayrollDepartments();
-        } catch (err) {
-            console.warn('HR payroll records could not be loaded:', err);
-        } finally {
-            payrollRecordsLoading = false;
-        }
+    function loadPayrollRecords() {
+        // Reuse the in-flight request so callers always resume after the rows
+        // are actually populated (otherwise a second page can render empty).
+        if (payrollRecordsPromise) return payrollRecordsPromise;
+        payrollRecordsPromise = (async () => {
+            try {
+                const res = await apiRequest('payroll_records');
+                payrollRecords = Array.isArray(res?.payroll) ? res.payroll : [];
+                populatePayrollDepartments();
+            } catch (err) {
+                console.warn('HR payroll records could not be loaded:', err);
+            }
+        })().finally(() => {
+            payrollRecordsPromise = null;
+        });
+        return payrollRecordsPromise;
     }
 
     // Department options come from the HR payroll rows themselves, so the
@@ -3438,6 +3730,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 <strong style="color:#222;font-weight:500;text-align:right;">${value}</strong>
             </div>`;
         const accountText = transactionAccountText(tx);
+        const displayStatus = financialTransactionStatus(tx);
+        const statusColor = displayStatus === 'Partially Paid' ? '#f08c00' : '#1aa846';
         const payable = (store.payables || []).find(p => String(p.id) === String(tx.payableId));
         openModal({
             title: 'Transaction Receipt',
@@ -3451,7 +3745,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <strong style="display:block;font-size:15px;">${escapeHtml(store.settings?.company || 'D.E.V.S Management Inc.')}</strong>
                             <small style="color:#777;">Financial Transaction Receipt</small>
                         </div>
-                        <span style="margin-left:auto;font-size:12px;font-weight:700;color:#1aa846;border:1px solid #1aa846;border-radius:999px;padding:3px 10px;">${escapeHtml(String(tx.status || 'Recorded').toUpperCase())}</span>
+                        <span style="margin-left:auto;font-size:12px;font-weight:700;color:${statusColor};border:1px solid ${statusColor};border-radius:999px;padding:3px 10px;">${escapeHtml(displayStatus.toUpperCase())}</span>
                     </div>
                     ${line('Receipt No.', escapeHtml(tx.reference || '—'))}
                     ${line('Date', escapeHtml(tx.date || '—'))}
@@ -3510,6 +3804,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         tbody.innerHTML = pageRows.map(r => {
+            const displayStatus = financialTransactionStatus(r);
             return `
                 <tr>
                     <td class="exd-id">${escapeHtml(r.id)}</td>
@@ -3518,7 +3813,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td>${escapeHtml(r.source)}</td>
                     <td>${escapeHtml(r.description)}</td>
                     <td class="exd-amount">${peso(r.amount)}</td>
-                    <td><span class="exd-status exd-status-${statusKey(r.status)}">${escapeHtml(r.status)}</span></td>
+                    <td><span class="exd-status exd-status-${statusKey(displayStatus)}">${escapeHtml(displayStatus)}</span></td>
                 </tr>`;
         }).join('');
 
@@ -3536,6 +3831,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function viewTransaction(tx) {
         const accText = transactionAccountText(tx);
+        const displayStatus = financialTransactionStatus(tx);
         const row = (label, value) => `<div class="view-modal-row"><span>${label}</span> <strong>${value}</strong></div>`;
 
         openModal({
@@ -3573,7 +3869,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             ${row('Account:', escapeHtml(accText))}
                             ${row('Description:', escapeHtml(tx.description || '—'))}
                             ${row('Amount:', peso(tx.amount))}
-                            ${row('Status:', `<span class="exd-status exd-status-${statusKey(tx.status)}">${escapeHtml(tx.status)}</span>`)}
+                            ${row('Status:', `<span class="exd-status exd-status-${statusKey(displayStatus)}">${escapeHtml(displayStatus)}</span>`)}
                         </div>
 
                         <div style="text-align:right; margin-top:40px;">
@@ -3601,7 +3897,6 @@ document.addEventListener('DOMContentLoaded', () => {
         // the only selectable sources for a new transaction.
         const sources = ['Procurement', 'Production'];
         const types   = ['Accounts Payable'];
-        const statuses = ['Completed', 'Approved', 'Pending', 'Failed'];
         // Transactions are paid from a Cash / Bank account, not a Chart of
         // Account. Bank is the default; Cash is the alternative.
         const cashBankChoices = (store.cashBank || []).map(cb => ({
@@ -3676,23 +3971,34 @@ document.addEventListener('DOMContentLoaded', () => {
                     });
                     if (!password) return;
 
-                    const row = {
-                        id: nextId('FT', store.transactions || [], 2),
-                        date: data.date || today,
-                        reference: reference,
-                        source: data.source,
-                        description: data.description,
-                        amount: Number(data.amount),
-                        status: data.status,
-                        accountCode: data.accountCode || '',
-                        payableId: data.payableId || ''
-                    };
-                    store.transactions.unshift(row);
-                    saveStore();
-                    closeModal();
-                    renderPage('financialTransactions');
-                    toast('Transaction added.', 'success');
-                    showTransactionReceipt(row);
+                    try {
+                        // Insert this one row directly. The previous full-state
+                        // save could be overwritten by a stale tab and lose the
+                        // transaction after a refresh.
+                        const result = await apiRequest('transaction.add', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                password,
+                                date: data.date || today,
+                                reference,
+                                source: data.source,
+                                description: data.description,
+                                amount: Number(data.amount),
+                                accountCode: data.accountCode || '',
+                                payableId: data.payableId || ''
+                            })
+                        });
+                        const saved = result.transaction;
+                        // Pull the saved row and its recalculated AP balance back
+                        // before rendering, so a later save cannot drop it.
+                        await syncStateFromServer();
+                        closeModal();
+                        renderPage('financialTransactions');
+                        toast('Transaction added.', 'success');
+                        showTransactionReceipt(saved);
+                    } catch (err) {
+                        toast(err?.message || 'Could not save the transaction. Please try again.', 'error');
+                    }
                 })();
             },
             body: `
@@ -3751,12 +4057,6 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <label for="tx-amount">Amount</label>
                                 ${splitPeso('<input type="number" id="tx-amount" name="amount" min="0.01" step="0.01" placeholder="Enter Amount" required />')}
                                 <span class="error-text">Enter a valid amount, up to the remaining balance.</span>
-                            </div>
-                            <div class="split-field">
-                                <label for="tx-status">Status</label>
-                                <select id="tx-status" name="status">
-                                    ${statuses.map(s => `<option>${s}</option>`).join('')}
-                                </select>
                             </div>
                         </div>
                     </section>
@@ -3873,7 +4173,10 @@ document.addEventListener('DOMContentLoaded', () => {
         quotations:       { title: 'Quotation',            subtitle: 'Review quotation requests from Procurement.',         build: buildQuotations },
         receivables:      { title: 'Accounts Receivable',  subtitle: 'Track customer invoices and outstanding balances.',   build: buildReceivables },
         cashBank:         { title: 'Cash / Bank',          subtitle: 'Monitor cash movements and bank balances.',           build: buildCashBank },
+        moneyIn:          { title: 'Money In',             subtitle: 'Review incoming money recorded in Cash / Bank.',       build: () => buildMoneyFlowPage('in') },
+        moneyOut:         { title: 'Money Out',            subtitle: 'Review outgoing money recorded in Cash / Bank.',      build: () => buildMoneyFlowPage('out') },
         expenses:         { title: 'Expenses',             subtitle: 'Review operating expenses and approval status.',      build: buildExpenses },
+        expenditure:      { title: 'Expenditure',          subtitle: 'All spending records, including HR payroll.',         build: buildExpenditure },
         financialReports: { title: 'Financial Reports',     subtitle: 'Compare revenue, expenses, and net position.',        build: buildFinancialReports },
         paymentManagement: { title: 'Payment Management',  subtitle: 'Review and manage outgoing payments.',                 build: buildPaymentManagement },
         financialTransactions: { title: 'Financial Transactions', subtitle: 'Review the latest financial activity.',          build: buildFinancialTransactions },
@@ -4231,12 +4534,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return `
             <div class="coa-page-header">
                 <h2 class="coa-page-title">Charts of Account</h2>
-                ${canExportRecords() ? `
-                    <button class="coa-export-top-btn" type="button" id="coaExportTrigger">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>
-                        Export PDF / Excel
-                    </button>
-                ` : ''}
             </div>
 
             <section class="coa-card">
@@ -4422,108 +4719,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
 
-    }
-
-    /* Chart of Accounts export uses the same Export Report dialog and PDF/CSV
-       writers as Financial Reports, with account-specific rows and filters. */
-    function coaExportRows(opts = {}) {
-        const { type = '', status = '', normalBalance = '' } = opts;
-        const normalOf = (a) => a.normalBalance
-            || (['Liability', 'Equity', 'Revenue'].includes(a.type) ? 'Credit' : 'Debit');
-        return (store.accounts || [])
-            .filter(a => !type || a.type === type)
-            .filter(a => !status || (a.status || 'Active') === status)
-            .filter(a => !normalBalance || normalOf(a) === normalBalance)
-            .map(a => {
-                const rawBalance = Number(a.balance || 0);
-                const displayBalance = (['Liability', 'Equity', 'Revenue'].includes(a.type) && rawBalance < 0)
-                    ? Math.abs(rawBalance)
-                    : rawBalance;
-                return {
-                    code: a.code || '',
-                    name: a.name || '',
-                    type: a.type || '',
-                    normalBalance: normalOf(a),
-                    balance: displayBalance,
-                    status: a.status || 'Active'
-                };
-            })
-            .sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
-    }
-
-    function openCoaExportModal() {
-        if (!canExportRecords()) {
-            toast('Your role cannot export records.', 'error');
-            return;
-        }
-        const types = [...new Set((store.accounts || []).map(a => a.type).filter(Boolean))].sort();
-        const opt = (list, all) => `<option value="">${all}</option>`
-            + list.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
-
-        openModal({
-            title: ' ',
-            size: 'sm',
-            onCancel: closeModal,
-            body: `
-                <form id="coaExportForm" novalidate>
-                    <div class="fx-head">
-                        <span class="fx-head-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-                        <div><h3>Export Report</h3><p>Charts of Account</p></div>
-                    </div>
-
-                    <div class="fx-label fx-label-lg">Format</div>
-                    <div class="fx-format">
-                        <label class="fx-format-card is-active"><input type="radio" name="format" value="pdf" checked /><img src="assets/icon-pdf.png" alt="" />PDF</label>
-                        <label class="fx-format-card"><input type="radio" name="format" value="excel" /><img src="assets/icon-excel.png" alt="" />Excel</label>
-                    </div>
-
-                    <div class="fx-label fx-label-lg">Date Range</div>
-                    <div class="fx-range">
-                        <input class="picker-input" type="date" name="from" value="" aria-label="From date" />
-                        <span>-</span>
-                        <input class="picker-input" type="date" name="to" value="" aria-label="To date" />
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
-                    </div>
-
-                    <div class="fx-label fx-label-lg">Filters <span>(Optional)</span></div>
-                    <div class="fx-filter"><small>Account Type</small><select name="type" data-no-search="true">${opt(types, 'All Types')}</select></div>
-                    <div class="fx-filter"><small>Normal Balance</small><select name="normalBalance" data-no-search="true">${opt(['Debit', 'Credit'], 'All Balances')}</select></div>
-                    <div class="fx-filter"><small>Status</small><select name="status" data-no-search="true">${opt(['Active', 'Inactive'], 'All Statuses')}</select></div>
-
-                    <div class="fx-actions">
-                        <button type="button" class="fx-btn fx-btn-outline" data-act="cancel">Cancel</button>
-                        <button type="submit" class="fx-btn fx-btn-solid">Export Report</button>
-                    </div>
-                </form>`
-        });
-        document.getElementById('modal')?.classList.add('fin-export-modal');
-
-        const form = document.getElementById('coaExportForm');
-        form.querySelectorAll('input[name="format"]').forEach(r => r.addEventListener('change', () => {
-            form.querySelectorAll('.fx-format-card').forEach(c => c.classList.toggle('is-active', c.querySelector('input').checked));
-        }));
-        form.querySelector('.fx-range svg')?.addEventListener('click', () => {
-            const first = form.querySelector('.fx-range input');
-            try { first.showPicker(); } catch (_) { first.focus(); }
-        });
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const d = Object.fromEntries(new FormData(form).entries());
-            if (d.from && d.to && d.from > d.to) {
-                toast('The start date must be before the end date.', 'error');
-                return;
-            }
-            const rows = coaExportRows(d);
-            if (!rows.length) {
-                toast('No accounts match these filters.', 'error');
-                return;
-            }
-            const info = coaReportInfo(d);
-            closeModal();
-            if (d.format === 'excel') coaDownloadCsv(rows, info);
-            else coaPrintReport(rows, info);
-        });
     }
 
     function expenseForm(exp = null) {
@@ -5449,6 +5644,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             </button>
                             <ul class="custom-filter-menu">
                                 <li data-value="Due">Due</li>
+                                <li data-value="Partially Paid">Partially Paid</li>
                                 <li data-value="Overdue">Overdue</li>
                                 <li data-value="Paid">Paid</li>
                             </ul>
@@ -5496,11 +5692,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     /* Status values used by the Account Payable filter. Bills stored as
        "For review" / "Approved" are still outstanding, so "Due" covers every
-       unpaid bill that has not passed its due date yet. */
+       unpaid bill that has not passed its due date yet. Partially paid bills
+       are derived from completed Finance transactions and get their own filter. */
     function matchesPayableStatus(rec, status) {
         if (!status) return true;
         const effective = payableStatus(rec);
-        if (status === 'Unpaid') return effective === 'Unpaid';
+        if (status === 'Due' || status === 'Unpaid') return effective === 'Unpaid';
         return effective === status;
     }
 
@@ -5568,7 +5765,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tbody.innerHTML = pageRows.map(r => {
             const displayStatus = payableStatus(r);
-            const outstanding = displayStatus === 'Paid' ? 0 : Number(r.amount || 0);
+            const outstanding = displayStatus === 'Paid' ? 0 : payableRemaining(r);
             const isActive = String(r.id) === String(activePayableId) ? 'active' : '';
             const statusClass = String(displayStatus).toLowerCase() === 'paid' ? 'is-paid'
                 : (String(displayStatus).toLowerCase() === 'overdue' ? 'is-overdue' : 'is-fulfilling');
@@ -6140,7 +6337,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const rows = (quotationsCache || []).filter(r => {
             const matchQ = !q || `${r.rfq_number} ${r.requested_by || ''} ${r.pr_number || ''} ${r.supplier_name || ''}`.toLowerCase().includes(q);
             const matchS = !status || r.status === status;
-            return matchQ && matchS;
+            // Archived (Rejected) quotations are deliberately hidden from the
+            // default list. They only appear when the Rejected filter is chosen.
+            const matchArchive = status === 'Rejected' || r.status !== 'Rejected';
+            return matchQ && matchS && matchArchive;
         });
 
         if (!rows.length) {
@@ -6159,11 +6359,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Requests decided via a buyer submission are looked up by their
                 // finance_request_id; ones decided directly by Finance (no
                 // submission row) fall back to the rfq: reference style.
-                ? `<button type="button" class="btn btn-subtle" data-qtn-view="${r.finance_request_id ? Number(r.finance_request_id) : `rfq:${Number(r.rfq_id)}`}">View</button>`
+                ? `<button type="button" class="btn btn-subtle qtn-action-btn" data-qtn-view="${r.finance_request_id ? Number(r.finance_request_id) : `rfq:${Number(r.rfq_id)}`}">View</button>`
                 : underReview
-                    ? `<button type="button" class="btn btn-primary" data-qtn-review="${Number(r.finance_request_id)}">Review</button>`
+                    ? `<button type="button" class="btn btn-primary qtn-action-btn" data-qtn-review="${Number(r.finance_request_id)}">Review</button>`
+                      + `<button type="button" class="btn btn-subtle qtn-action-btn" data-qtn-archive="${Number(r.finance_request_id)}" style="margin-left:6px;">Archive</button>`
                     : pending
-                        ? `<button type="button" class="btn btn-primary" data-qtn-review="rfq:${Number(r.rfq_id)}" title="Finance decides this pending request">Review</button>`
+                        ? `<button type="button" class="btn btn-primary qtn-action-btn" data-qtn-review="rfq:${Number(r.rfq_id)}" title="Finance decides this pending request">Review</button>`
                         : '<span style="color:#9aa0a6;">—</span>';
             const budget = r.available_budget === null || r.available_budget === undefined
                 ? '<span style="color:#9aa0a6;">—</span>'
@@ -6193,6 +6394,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function findQuotationByRequestId(requestId) {
         return (quotationsCache || []).find(r => String(r.finance_request_id) === String(requestId));
+    }
+
+    // Archiving is a rejection with an audit note. The row disappears from the
+    // default list and can only be seen through the Rejected status filter.
+    async function archiveQuotation(btn) {
+        const requestId = Number(btn.dataset.qtnArchive || 0);
+        const version = Number(btn.closest('tr')?.dataset.version || 0) || 1;
+        if (!requestId) {
+            toast('This quotation cannot be archived.', 'error');
+            return;
+        }
+        const originalText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Archiving…';
+        try {
+            await apiRequest('quotations.decide', {
+                method: 'POST',
+                body: JSON.stringify({
+                    finance_request_id: requestId,
+                    request_version: version,
+                    decision: 'rejected',
+                    note: 'Archived by Finance'
+                })
+            });
+            toast('Quotation archived. View it with the Rejected filter.', 'success');
+            quotationsLoaded = false;
+            renderQuotationRows();
+            void loadRealNotifications();
+        } catch (err) {
+            btn.disabled = false;
+            btn.textContent = originalText;
+            toast(err.message, 'error');
+        }
     }
 
     function openQuotationReview(ref) {
@@ -6229,7 +6463,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <span style="font-weight:600; font-size:13px; text-align:right;">${escapeHtml(String(v))}</span>
             </div>`).join('');
         const body = `
-            <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="quotation-review" style="display:flex; flex-direction:column; gap:14px;">
                 <div>${detailRows}</div>
                 ${items ? `
                 <div>
@@ -6309,17 +6543,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const cashOnHand = rows.filter(row => isCashAccount(row.account, row.type)).reduce((sum, r) => sum + (r.balance ? Number(r.balance) : 0), 0);
         const bankBalance = rows.filter(row => !isCashAccount(row.account, row.type)).reduce((sum, r) => sum + (r.balance ? Number(r.balance) : 0), 0);
 
-        // Money in/out come from the server's cash-flow view: Sales transactions
-        // plus Sales collections recorded in payment_transactions are money in;
-        // every non-Sales financial transaction is money out.
-        const txRows = store.transactions || [];
-        const isMoneyIn = (r) => String(r.source || '').toLowerCase() === 'sales';
-        const flow = store.cashFlow || {};
-        const mapFlow = (r) => ({ date: r.date, amount: r.amount, reference: r.reference, description: r.description, source: r.source });
-        const incomingRows = Array.isArray(flow.in) ? flow.in.map(mapFlow) : txRows.filter(isMoneyIn).map(mapFlow);
-        const outgoingRows = Array.isArray(flow.out) ? flow.out.map(mapFlow) : txRows.filter(r => !isMoneyIn(r)).map(mapFlow);
-        const moneyIn = incomingRows.reduce((sum, r) => sum + (r.amount ? Number(r.amount) : 0), 0);
-        const moneyOut = outgoingRows.reduce((sum, r) => sum + (r.amount ? Number(r.amount) : 0), 0);
+        // Money in/out use the shared cash-flow lists so the stat cards here
+        // always match the dedicated Money In / Money Out tables exactly.
+        const { incoming: incomingRows, outgoing: outgoingRows } = cashFlowLists();
+        const sumFlow = (list) => list.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+        const moneyIn = sumFlow(incomingRows);
+        const moneyOut = sumFlow(outgoingRows);
 
         // Money In/Out breakdown rows are rendered by renderCashFlowRows()
         // (searchable and paginated, one search per card).
@@ -6810,28 +7039,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return { label: status || '—', key: 'other' };
     }
 
-    function expenseCategoryIcon(cat) {
-        const c = String(cat || '').toLowerCase();
-        const paths = {
-            lease: '<path d="M3 21V7l9-4 9 4v14M9 21v-6h6v6"/>',
-            software: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 8h.01M7 12h.01M11 8h6M11 12h6"/>',
-            travel: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>',
-            util: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
-            supplies: '<path d="M20 7 10 17l-5-5"/>',
-            professional: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/>',
-            marketing: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM16 8a4 4 0 0 1 0 8"/>',
-        };
-        let key = 'default';
-        if (/lease|rent/.test(c)) key = 'lease';
-        else if (/software|subscription/.test(c)) key = 'software';
-        else if (/travel/.test(c)) key = 'travel';
-        else if (/util/.test(c)) key = 'util';
-        else if (/suppl/.test(c)) key = 'supplies';
-        else if (/professional|fee/.test(c)) key = 'professional';
-        else if (/market/.test(c)) key = 'marketing';
-        const p = paths[key] || '<path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/>';
-        return `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:4px;color:#888;">${p}</svg>`;
-    }
     function groupExpenseCats(rows) {
         const catMap = {};
         rows.forEach(r => {
@@ -6996,7 +7203,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="exd-foot">
                     <button class="exd-export-btn" type="button" data-export="expenses">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 11l4 4 4-4M3 21h18"/></svg>
-                        Export CSV
+                        Export Excel
                     </button>
                 </div>` : ''}
             </section>
@@ -7086,11 +7293,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         tbody.innerHTML = pageRows.map(r => {
             const st = expStatusMeta(r.status);
-            const hasReceipt = !!(r.attachmentName || r.receipt_reference);
-            const receiptIcon = hasReceipt
-                ? '<span title="Receipt attached" style="display:inline-flex;vertical-align:middle;margin-left:4px;color:#285ea1;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></span>'
-                : '';
-            const categoryCell = `${expenseCategoryIcon(r.category)}${escapeHtml(r.category || '—')}${receiptIcon}`;
+            const categoryCell = escapeHtml(r.category || '—');
             const actionBtns = [
                 `<button class="btn-view-cash" type="button" data-act="viewExp" data-id="${escapeHtml(r.id)}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -7122,6 +7325,217 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody.innerHTML += finSpacerRows(FIN_ROWS_PER_PAGE - pageRows.length, 9);
 
         renderFinPagination('#expPagination', 'exp', totalPages);
+    }
+
+    /* Expenditure is the single spend ledger: expense vouchers (including
+       AP/AR rows) plus the payroll records created in HR. */
+    function expenditureType(row) {
+        if (row?.isPayroll) return 'Payroll';
+        if (row?.sourceType === 'payable') return 'Accounts Payable';
+        if (row?.sourceType === 'receivable') return 'Accounts Receivable';
+        return 'Expense';
+    }
+
+    function allExpenditureRows() {
+        const otherRows = allExpenseRows().map(r => {
+            const st = expStatusMeta(r.status);
+            return {
+                ...r,
+                rawId: r.id,
+                statusKey: st.key,
+                statusLabel: st.label,
+                statusClass: st.key === 'other' ? 'pending' : st.key
+            };
+        });
+        const payrollRows = (payrollRecords || []).map(r => {
+            const key = payrollStatusKey(r);
+            const label = key === 'paid' ? 'Paid' : (key === 'partial' ? 'Partially Paid' : 'Unpaid');
+            const ref = `PR-${String(r.id).padStart(3, '0')}`;
+            return {
+                id: `PR-${r.id}`,
+                rawId: r.id,
+                voucher: ref,
+                reference: r.paymentReference || ref,
+                category: 'Payroll',
+                description: `Payroll · ${r.employee || 'Employee'}${r.period ? ` · ${r.period}` : ''}`,
+                date: String(r.createdAt || '').slice(0, 10),
+                supplier: r.employee || '',
+                vendor: r.employee || '',
+                department: r.department || '',
+                amount: Number(r.net || 0),
+                status: label,
+                statusKey: key,
+                statusLabel: label,
+                statusClass: key === 'partial' ? 'pending' : key,
+                paymentMethod: 'Payroll',
+                isPayroll: true
+            };
+        });
+        return [...otherRows, ...payrollRows].sort((a, b) =>
+            String(b.date || '').localeCompare(String(a.date || ''))
+            || String(b.id).localeCompare(String(a.id), undefined, { numeric: true }));
+    }
+
+    function updateExpenditureStats() {
+        const rows = allExpenditureRows();
+        const sum = (list) => list.reduce((s, r) => s + Number(r.amount || 0), 0);
+        const set = (selector, value) => {
+            const el = $(selector);
+            if (el) el.textContent = peso(value);
+        };
+        set('#expenditureTotal', sum(rows));
+        set('#expenditureVoucherTotal', sum(rows.filter(r => !r.isPayroll)));
+        set('#expenditurePayrollTotal', sum(rows.filter(r => r.isPayroll)));
+    }
+
+    function buildExpenditure() {
+        const rows = allExpenditureRows();
+        const sum = (list) => list.reduce((s, r) => s + Number(r.amount || 0), 0);
+        const icons = {
+            total:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 11.5 12 8l3.5 3.5"/></svg>',
+            voucher: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+            payroll: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/><circle cx="17" cy="15" r="2"/></svg>'
+        };
+        const stats = [
+            { id: 'expenditureTotal',      label: 'Total Expenditure', cls: 'chip-red',   icon: icons.total,   value: sum(rows) },
+            { id: 'expenditureVoucherTotal', label: 'Vouchers / AP / AR', cls: 'chip-amber', icon: icons.voucher, value: sum(rows.filter(r => !r.isPayroll)) },
+            { id: 'expenditurePayrollTotal', label: 'Payroll',           cls: 'chip-blue',  icon: icons.payroll, value: sum(rows.filter(r => r.isPayroll)) }
+        ];
+
+        return `
+            <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
+                <h2>Expenditure</h2>
+            </div>
+
+            <div class="fin-stat-grid expenditure-stat-grid">
+                ${stats.map(s => `
+                    <div class="fin-stat-card ${s.cls}">
+                        <div class="fin-stat-head">
+                            <span class="fin-stat-icon">${s.icon}</span>
+                            <span class="fin-stat-label">${s.label}</span>
+                        </div>
+                        <div class="fin-stat-value" id="${s.id}">${peso(s.value)}</div>
+                    </div>`).join('')}
+            </div>
+
+            <div class="payables-table-wrapper">
+                <div class="payables-top-header">
+                    <div class="payables-header-left">
+                        <div class="search-wrap">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#888" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            <input type="search" id="expenditureSearch" placeholder="Search expenditure…" aria-label="Search expenditure" />
+                        </div>
+                        <div class="custom-filter-dropdown" data-id="expenditureType">
+                            <button type="button" class="custom-filter-btn" data-value="" data-default-text="Type" style="height:38px;min-width:140px;">
+                                <span class="cfb-text">Type</span>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <ul class="custom-filter-menu">
+                                <li data-value="Expense">Expense</li>
+                                <li data-value="Payroll">Payroll</li>
+                                <li data-value="Accounts Payable">Accounts Payable</li>
+                                <li data-value="Accounts Receivable">Accounts Receivable</li>
+                            </ul>
+                        </div>
+                        <div class="custom-filter-dropdown" data-id="expenditureStatus">
+                            <button type="button" class="custom-filter-btn" data-value="" data-default-text="Status" style="height:38px;min-width:140px;">
+                                <span class="cfb-text">Status</span>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <ul class="custom-filter-menu">
+                                <li data-value="paid">Paid</li>
+                                <li data-value="approved">Approved</li>
+                                <li data-value="partial">Partially Paid</li>
+                                <li data-value="pending">Pending / Unpaid</li>
+                                <li data-value="rejected">Rejected</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-wrap payables-table-scroll">
+                    <table class="payables-full-table" id="expenditureTable">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>Reference</th>
+                                <th>Category</th>
+                                <th>Description</th>
+                                <th>Date</th>
+                                <th>Department / Payee</th>
+                                <th style="text-align:right;">Amount</th>
+                                <th>Status</th>
+                                <th style="text-align:center;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="expenditureTbody">
+                            <tr><td colspan="9"><div class="empty-state"><p>Loading expenditure…</p></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <footer class="coa-pagination" id="expenditurePagination" style="margin-top:0;"></footer>
+            </div>
+        `;
+    }
+
+    function renderExpenditureRows() {
+        const tbody = $('#expenditureTbody');
+        if (!tbody) return;
+        updateExpenditureStats();
+
+        const q = ($('#expenditureSearch')?.value || '').trim().toLowerCase();
+        const type = $('.custom-filter-dropdown[data-id="expenditureType"] .custom-filter-btn')?.dataset.value || '';
+        const status = $('.custom-filter-dropdown[data-id="expenditureStatus"] .custom-filter-btn')?.dataset.value || '';
+
+        const rows = allExpenditureRows().filter(r => {
+            const matchType = !type || expenditureType(r) === type;
+            const matchStatus = !status || r.statusKey === status;
+            const text = `${r.id} ${r.voucher || ''} ${r.reference || ''} ${expenditureType(r)} ${r.category || ''} ${r.description || ''} ${r.date || ''} ${r.supplier || ''} ${r.vendor || ''} ${r.department || ''} ${r.paymentMethod || ''} ${r.status || ''}`.toLowerCase();
+            return matchType && matchStatus && (!q || text.includes(q));
+        });
+
+        if (!rows.length) {
+            tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><strong>No expenditure records</strong><p>No records match the current filters.</p></div></td></tr>`;
+            renderFinPagination('#expenditurePagination', 'expenditure', 0);
+            return;
+        }
+
+        const { totalPages, pageRows } = finSlice('expenditure', rows);
+        tbody.innerHTML = pageRows.map(r => {
+            const typeClass = `expenditure-type-${expenditureType(r).toLowerCase().replace(/\s+/g, '-')}`;
+            return `
+                <tr data-id="${escapeHtml(r.id)}">
+                    <td><span class="expenditure-type ${typeClass}">${escapeHtml(expenditureType(r))}</span></td>
+                    <td class="exd-id">${escapeHtml(r.voucher || r.reference || r.id)}</td>
+                    <td>${escapeHtml(r.category || '—')}</td>
+                    <td>${escapeHtml(r.description || '—')}</td>
+                    <td class="exd-date">${escapeHtml(r.date || '—')}</td>
+                    <td>${escapeHtml(r.department || r.supplier || r.vendor || '—')}</td>
+                    <td class="exd-amount" style="text-align:right;">${peso(r.amount)}</td>
+                    <td><span class="exd-status exd-status-${escapeHtml(r.statusClass)}">${escapeHtml(r.statusLabel)}</span></td>
+                    <td style="text-align:center;">
+                        <button class="btn-view-cash" type="button" data-act="viewExpenditure" data-expenditure-id="${escapeHtml(r.rawId)}" data-expenditure-kind="${r.isPayroll ? 'payroll' : 'expense'}">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            View
+                        </button>
+                    </td>
+                </tr>`;
+        }).join('');
+        tbody.innerHTML += finSpacerRows(FIN_ROWS_PER_PAGE - pageRows.length, 9);
+        renderFinPagination('#expenditurePagination', 'expenditure', totalPages);
+    }
+
+    function handleExpenditureAction(e) {
+        const btn = e.target.closest('button[data-act="viewExpenditure"]');
+        if (!btn) return;
+        const id = btn.dataset.expenditureId;
+        if (btn.dataset.expenditureKind === 'payroll') {
+            const rec = payrollRecords.find(r => String(r.id) === String(id));
+            if (rec) viewPayrollRecord(rec);
+            return;
+        }
+        const exp = (store.expenses || []).find(x => String(x.id) === String(id))
+            || allExpenseRows().find(x => x.isApAr && String(x.id) === String(id));
+        if (exp) viewExpense(exp);
     }
 
     function openExpenseForm(exp = null) {
@@ -7428,7 +7842,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M12 3v12M8 11l4 4 4-4M3 21h18"/>
                                 </svg>
-                                Export CSV
+                                Export Excel
                             </button>
                         ` : ''}
                         <button class="btn btn-subtle" type="button" data-act="cancel">Close</button>
@@ -7548,15 +7962,6 @@ document.addEventListener('DOMContentLoaded', () => {
         { key: 'amount', label: 'Amount' }
     ];
 
-    const COA_COLUMNS = [
-        { key: 'code', label: 'Account Code' },
-        { key: 'name', label: 'Account Name' },
-        { key: 'type', label: 'Account Type' },
-        { key: 'normalBalance', label: 'Normal Balance' },
-        { key: 'balance', label: 'Balance' },
-        { key: 'status', label: 'Status' }
-    ];
-
     /* Same rows as the Income/Revenue Report table on the page. */
     function finReportRows(opts = {}) {
         const { from = '', to = '', customer = '', status = '', department = '' } = opts;
@@ -7607,7 +8012,57 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const finReportInfo = (opts = {}) => reportInfo('RPT', 'Financial Report', opts);
-    const coaReportInfo = (opts = {}) => reportInfo('COA', 'Chart of Accounts', opts);
+
+    /* CSV cannot store colors, so Excel exports are generated as true .xlsx
+       workbooks by the server using the shared light-red template. */
+    async function downloadStyledXlsx({
+        filename,
+        title,
+        metaLines = [],
+        columns,
+        rows,
+        moneyKeys = [],
+        moneyColumns = null,
+        total = null,
+        totalLabel = 'TOTAL'
+    }) {
+        const cols = (columns || []).filter(Boolean);
+        const indexes = moneyColumns || cols
+            .map((c, i) => moneyKeys.includes(c.key) ? i : null)
+            .filter(i => i !== null);
+        const baseName = String(filename || 'DEVS_Report').replace(/\.(csv|xls|xlsx)$/i, '');
+        const payload = {
+            filename: baseName,
+            title,
+            metaLines: metaLines.filter(Boolean),
+            columns: cols.map(c => ({ label: c.label ?? c.key ?? String(c) })),
+            rows: rows.map(r => cols.map(c => typeof c.value === 'function' ? c.value(r) : r[c.key])),
+            moneyColumns: indexes,
+            total,
+            totalLabel
+        };
+
+        try {
+            const response = await fetch(`${API_URL}?action=exportXlsx`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) {
+                let message = 'Excel export could not be generated.';
+                try {
+                    const error = await response.json();
+                    if (error.message) message = error.message;
+                } catch (_) { /* keep default */ }
+                throw new Error(message);
+            }
+            saveBlobAsFile(await response.blob(), `${baseName}.xlsx`);
+            toast('Styled Excel workbook downloaded.', 'success');
+        } catch (error) {
+            toast(error.message, 'error');
+        }
+    }
 
     function downloadTableCsv(rows, info, columns, filenamePrefix, keys = columns.map(c => c.key), numberKeys = ['amount']) {
         const cols = columns.filter(c => keys.includes(c.key));
@@ -7618,7 +8073,18 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             return `"${str.replace(/"/g, '""')}"`;
         };
-        const lines = [cols.map(c => esc(c.label)).join(',')];
+        /* Same template used by the server CSV exports: company / report
+           details first, blank line, then the table header and data. */
+        const lines = [
+            esc('D.E.V.S Management Inc.'),
+            esc(`${info?.type || 'Finance'} Export`),
+            esc(`Report ID: ${info?.id || ''}`),
+            esc(`Date Range: ${info?.range || ''}`),
+            esc(`Generated On: ${info?.generatedOn || ''}`),
+            esc(`Generated By: ${info?.generatedBy || ''}`),
+            '',
+            cols.map(c => esc(c.label)).join(',')
+        ];
         rows.forEach(r => lines.push(cols.map(c => esc(
             numberKeys.includes(c.key) ? Number(r[c.key] || 0).toFixed(2) : r[c.key]
         )).join(',')));
@@ -7671,14 +8137,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 250);
     }
 
-    const finDownloadCsv = (rows, info, keys = FIN_COLUMNS.map(c => c.key)) =>
-        downloadTableCsv(rows, info, FIN_COLUMNS, 'FinancialReport', keys);
+    const finDownloadXlsx = (rows, info, keys = FIN_COLUMNS.map(c => c.key)) =>
+        downloadStyledXlsx({
+            filename: `DEVS_FinancialReport_${info.id}.xlsx`,
+            title: `${info.type} Report`,
+            metaLines: [
+                'D.E.V.S Management Inc.',
+                info.type,
+                `Report ID: ${info.id}`,
+                `Date Range: ${info.range}`,
+                `Generated On: ${info.generatedOn}`,
+                `Generated By: ${info.generatedBy}`
+            ],
+            columns: FIN_COLUMNS.filter(c => keys.includes(c.key)),
+            rows,
+            moneyKeys: ['amount'],
+            total: rows.reduce((sum, r) => sum + Number(r.amount || 0), 0),
+            totalLabel: 'Total Revenue'
+        });
     const finPrintReport = (rows, info, keys = FIN_COLUMNS.map(c => c.key)) =>
         printTableReport(rows, info, FIN_COLUMNS, { keys, totalKey: 'amount', totalLabel: 'Total Revenue' });
-    const coaDownloadCsv = (rows, info) =>
-        downloadTableCsv(rows, info, COA_COLUMNS, 'ChartOfAccounts', COA_COLUMNS.map(c => c.key), ['balance']);
-    const coaPrintReport = (rows, info) =>
-        printTableReport(rows, info, COA_COLUMNS, { totalKey: 'balance', totalLabel: 'Total Balance', moneyKeys: ['balance'] });
 
     /* Export Report dialog: Format, Date Range, Filters (Optional). */
     function openFinExportModal() {
@@ -7753,7 +8231,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const info = finReportInfo(d);
             closeModal();
-            if (d.format === 'excel') finDownloadCsv(rows, info);
+            if (d.format === 'excel') finDownloadXlsx(rows, info);
             else finPrintReport(rows, info);
         });
     }
@@ -8379,12 +8857,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderAccountRows();
             }), 100));
 
-            // (Remove this line)
-
-            $('#coaExportTrigger')?.addEventListener('click', () => {
-                openCoaExportModal();
-            });
-
             $('#addAccountBtn')?.addEventListener('click', (e) => {
                 if (!lockElement(e.currentTarget, 500)) return;
                 guard(() => openAccountForm())();
@@ -8462,6 +8934,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderQuotationRows();
             });
             $('#qtnTbody')?.addEventListener('click', throttle(guard((e) => {
+                const archiveBtn = e.target.closest('[data-qtn-archive]');
+                if (archiveBtn) {
+                    void archiveQuotation(archiveBtn);
+                    return;
+                }
                 const reviewBtn = e.target.closest('[data-qtn-review]');
                 const viewBtn = e.target.closest('[data-qtn-view]');
                 const requestId = reviewBtn?.dataset.qtnReview || viewBtn?.dataset.qtnView;
@@ -8526,6 +9003,29 @@ document.addEventListener('DOMContentLoaded', () => {
             bindFinPagination('#cbRecentPagination', 'cbRecent', guard(renderCashBankRows));
         }
 
+        if (page === 'moneyIn' || page === 'moneyOut') {
+            const pageKey = page === 'moneyIn' ? 'mfFlowIn' : 'mfFlowOut';
+            const flowKind = page === 'moneyIn' ? 'in' : 'out';
+            renderMoneyFlowTable();
+            $('#mfFlowSearch')?.addEventListener('input', throttle(guard(() => {
+                finResetPage(pageKey);
+                renderMoneyFlowTable();
+            }), 100));
+            $('#mfFlowTbody')?.addEventListener('click', guard((e) => {
+                const btn = e.target.closest('[data-mf-view]');
+                if (!btn) return;
+                const row = moneyFlowViewRows[btn.dataset.mfPage]?.[Number(btn.dataset.mfView)];
+                if (row) viewMoneyFlowItem(row, flowKind);
+            }));
+            $('#mfPeriodSummary')?.addEventListener('click', guard((e) => {
+                const btn = e.target.closest('[data-mf-period]');
+                if (!btn) return;
+                const period = moneyFlowPeriods(flowKind).find(p => p.key === btn.dataset.mfPeriod);
+                if (period) viewMoneyFlowPeriod(period, flowKind);
+            }));
+            bindFinPagination('#mfFlowPagination', pageKey, guard(renderMoneyFlowTable));
+        }
+
         if (page === 'expenses') {
             renderExpenseRows();
             $('#addExpBtn')?.addEventListener('click', (e) => {
@@ -8550,6 +9050,17 @@ document.addEventListener('DOMContentLoaded', () => {
             }));
 
             // (Removed old filter button logic, now handled by the global custom dropdown)
+        }
+
+        if (page === 'expenditure') {
+            renderExpenditureRows();
+            void loadPayrollRecords().then(guard(renderExpenditureRows));
+            $('#expenditureSearch')?.addEventListener('input', throttle(guard(() => {
+                finResetPage('expenditure');
+                renderExpenditureRows();
+            }), 100));
+            $('#expenditureTbody')?.addEventListener('click', throttle(guard(handleExpenditureAction), 120));
+            bindFinPagination('#expenditurePagination', 'expenditure', guard(renderExpenditureRows));
         }
 
         if (page === 'financialTransactions') {
@@ -8660,14 +9171,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 const headers = columns.map(c => c.label);
                 const csvRows = rows.map(row => columns.map(c => c.value(row)));
                 const stamp = todayDateString();
-                const filename = `DEVS_PaymentRecords_${stamp}.csv`;
+                const filename = `DEVS_PaymentRecords_${stamp}.xlsx`;
 
                 runExportProgress({
                     filename: filename,
                     format: 'csv',
                     onDownload: () => {
-                        pmExportCsv(filename, headers, csvRows);
-                        toast('CSV export downloaded.', 'success');
+                        pmExportXlsx(filename, headers, csvRows);
+                        toast('Styled Excel workbook downloaded.', 'success');
                     }
                 });
             });

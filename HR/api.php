@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/root/db.php';
+require_once dirname(__DIR__) . '/styled_xlsx.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
@@ -1604,7 +1605,10 @@ if ($action === 'access.catalog' && $method === 'GET') {
                 'finPayables'              => 'Accounts Payable',
                 'finReceivables'           => 'Accounts Receivable',
                 'finCashBank'              => 'Cash / Bank',
+                'finMoneyIn'               => 'Money In',
+                'finMoneyOut'              => 'Money Out',
                 'finExpenses'              => 'Expenses',
+                'finExpenditure'           => 'Expenditure',
                 'finQuotations'            => 'Quotations',
                 'finFinancialReports'      => 'Financial Reports',
                 'finPaymentManagement'     => 'Payment Management',
@@ -1824,6 +1828,27 @@ function saveAccessForUser(int $userId, array $access): void
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+}
+
+// ---------- STYLED XLSX EXPORT (client-side report data) ----------
+if ($action === 'exportXlsx' && $method === 'POST') {
+    $u = requireUser();
+    if (!isHrAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
+    $b = requestBody();
+    $rows = $b['rows'] ?? [];
+    if (!is_array($rows)) respond(['ok' => false, 'message' => 'Invalid export rows.'], 400);
+    if (count($rows) > 20000) respond(['ok' => false, 'message' => 'Too many rows to export.'], 413);
+
+    sendStyledXlsx([
+        'filename'     => $b['filename'] ?? 'DEVS_HRReport',
+        'title'        => $b['title'] ?? 'HR Report',
+        'metaLines'    => $b['metaLines'] ?? [],
+        'columns'      => $b['columns'] ?? [],
+        'rows'         => $rows,
+        'moneyColumns' => $b['moneyColumns'] ?? [],
+        'total'        => $b['total'] ?? null,
+        'totalLabel'   => $b['totalLabel'] ?? 'TOTAL'
+    ]);
 }
 
 // ---------- EXPORT CSV ----------

@@ -6573,3 +6573,167 @@ tr.is-selected td { background: transparent !important; }
 .guide-help p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-muted); }
 .guide-help strong { color: var(--text-strong); }
 @media (max-width: 720px) { .guide-grid { grid-template-columns: 1fr; } }
+
+/* ============================================================
+   TABLE SWIPE — horizontal scrolling for every HR table
+   ============================================================ */
+
+/* Containers scroll sideways instead of clipping wide tables. */
+.table-wrap,
+.exd-table-scroll,
+.coa-table-scroll,
+.payroll-panel .table-wrap,
+.emp-card .table-wrap,
+.pd-modal .table-wrap,
+#tmCalcResult {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(160, 21, 21, 0.35) transparent;
+}
+
+/* Slim swipe indicator. */
+.table-wrap::-webkit-scrollbar,
+.exd-table-scroll::-webkit-scrollbar,
+.coa-table-scroll::-webkit-scrollbar,
+.payroll-panel .table-wrap::-webkit-scrollbar,
+.emp-card .table-wrap::-webkit-scrollbar,
+.pd-modal .table-wrap::-webkit-scrollbar,
+#tmCalcResult::-webkit-scrollbar {
+    height: 8px;
+}
+
+.table-wrap::-webkit-scrollbar-thumb,
+.exd-table-scroll::-webkit-scrollbar-thumb,
+.coa-table-scroll::-webkit-scrollbar-thumb,
+.payroll-panel .table-wrap::-webkit-scrollbar-thumb,
+.emp-card .table-wrap::-webkit-scrollbar-thumb,
+.pd-modal .table-wrap::-webkit-scrollbar-thumb,
+#tmCalcResult::-webkit-scrollbar-thumb {
+    background: rgba(160, 21, 21, 0.35);
+    border-radius: 999px;
+}
+
+.table-wrap::-webkit-scrollbar-track,
+.exd-table-scroll::-webkit-scrollbar-track,
+.coa-table-scroll::-webkit-scrollbar-track,
+.payroll-panel .table-wrap::-webkit-scrollbar-track,
+.emp-card .table-wrap::-webkit-scrollbar-track,
+.pd-modal .table-wrap::-webkit-scrollbar-track,
+#tmCalcResult::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* Keep columns readable on phones: tables stay wider than the screen
+   so the swipe has somewhere to go. */
+@media screen and (max-width: 900px) {
+    .dash-table { min-width: 560px; }
+    .data-table { min-width: 640px; }
+    .coa-table { min-width: 720px; }
+    .emp-table { min-width: 820px; }
+    .exd-table,
+    .at-table { min-width: 860px; }
+    .dashboard-preview-table { min-width: 560px; }
+    .expense-table { min-width: 640px; }
+    .tm13-table { min-width: 560px; }
+}
+
+/* ============================================================
+   READABILITY — larger fonts and roomier tables (screen only)
+   ============================================================ */
+@media screen {
+    html, body { font-size: 16px !important; }
+
+    .sidebar-nav .nav-item,
+    .brand-name,
+    .topbar-user-text strong,
+    .topbar-user-text span,
+    .stat-card .label,
+    .stat-card .meta,
+    .card-header h3,
+    .section-title h2,
+    .coa-page-title,
+    .guide-intro h2,
+    .guide-link h3,
+    .guide-panel-head h3,
+    .guide-help h3,
+    button,
+    input,
+    select,
+    textarea {
+        font-size: 15px !important;
+    }
+
+    .stat-card .value,
+    .card-header h3,
+    .guide-intro h2 { font-size: 18px !important; }
+
+    .dash-table,
+    .data-table,
+    .emp-table,
+    .exd-table,
+    .at-table,
+    .dashboard-preview-table,
+    .expense-table,
+    .tm13-table {
+        font-size: 15px !important;
+    }
+
+    .dash-table thead th,
+    .data-table thead th,
+    .emp-table thead th,
+    .exd-table thead th,
+    .at-table thead th,
+    .dashboard-preview-table thead th,
+    .expense-table thead th,
+    .tm13-table thead th {
+        font-size: 15px !important;
+        padding: 16px 18px !important;
+    }
+
+    .dash-table tbody td,
+    .data-table tbody td,
+    .emp-table tbody td,
+    .exd-table tbody td,
+    .at-table tbody td,
+    .dashboard-preview-table tbody td,
+    .expense-table tbody td,
+    .tm13-table tbody td {
+        font-size: 15px !important;
+        padding: 16px 18px !important;
+    }
+
+    .coa-table,
+    .coa-table thead th,
+    .coa-table tbody td {
+        font-size: 14px !important;
+        padding: 12px 14px !important;
+    }
+
+    .coa-view-btn,
+    .leave-view-btn,
+    .coa-ghost-btn,
+    .coa-add-btn-top {
+        font-size: 13px !important;
+        padding: 6px 12px !important;
+    }
+
+    .exd-search input,
+    .coa-search-box input,
+    .guide-search input {
+        font-size: 14px !important;
+    }
+}
+
+@media screen and (max-width: 900px) {
+    .dash-table { min-width: 620px; }
+    .data-table { min-width: 720px; }
+    .coa-table { min-width: 860px; }
+    .emp-table { min-width: 940px; }
+    .exd-table,
+    .at-table { min-width: 980px; }
+    .dashboard-preview-table { min-width: 640px; }
+    .expense-table { min-width: 720px; }
+    .tm13-table { min-width: 640px; }
+}

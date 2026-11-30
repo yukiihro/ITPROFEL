@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/root/db.php';
+require_once dirname(__DIR__) . '/styled_xlsx.php';
 require_once __DIR__ . '/sales_integration.php';
 require_once __DIR__ . '/production_integration.php';
 
@@ -1201,6 +1202,84 @@ if ($action === 'state' && $method === 'GET') {
     respond(['ok' => true, 'state' => loadState(), 'warnings' => $warnings]);
 }
 
+/* Add one Financial Transaction directly instead of relying on the browser's
+   full-state save. A full-state POST rewrites every table from the client
+   snapshot, so a stale tab could erase a transaction that was just recorded.
+   This endpoint inserts the single new row the user confirmed, waits for the
+   insert, and returns the saved row with its database ID. */
+if ($action === 'transaction.add' && $method === 'POST') {
+    $u = requireUser();
+    if (!isFinanceAdmin($u) && !isHrAdmin($u)) {
+        respond(['ok' => false, 'message' => 'Your role cannot modify finance records.'], 403);
+    }
+    $b = requestBody();
+    $password = (string)($b['password'] ?? '');
+    if (!verifyUserPassword($u, $password)) {
+        respond(['ok' => false, 'code' => 'invalid_password', 'message' => 'Incorrect password.'], 422);
+    }
+
+    $amount = round((float)($b['amount'] ?? 0), 2);
+    if ($amount <= 0) {
+        respond(['ok' => false, 'message' => 'Amount must be greater than zero.'], 422);
+    }
+    $date = trim((string)($b['date'] ?? ''));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $date = date('Y-m-d');
+    $reference = trim((string)($b['reference'] ?? ''));
+    if ($reference === '') {
+        $reference = 'TX-' . date('YmdHis');
+    }
+    $source = trim((string)($b['source'] ?? 'Finance')) ?: 'Finance';
+    $description = trim((string)($b['description'] ?? '')) ?: 'Financial transaction';
+    $accountCode = trim((string)($b['accountCode'] ?? ''));
+    $payableId = trim((string)($b['payableId'] ?? ''));
+
+    $pdo = db();
+    $accountId = null;
+    if ($accountCode !== '') {
+        $acct = $pdo->prepare('SELECT account_id FROM charts_of_accounts WHERE account_code = ? LIMIT 1');
+        $acct->execute([$accountCode]);
+        $accountId = $acct->fetchColumn() ?: null;
+        if ($accountId === null) {
+            respond(['ok' => false, 'message' => 'The selected Cash / Bank account was not found.'], 422);
+        }
+    }
+
+    // New transactions are always Completed internally. The UI derives the
+    // Partially Paid label for AP bills that are not settled yet.
+    $pdo->prepare(
+        'INSERT INTO financial_transactions
+         (transaction_type, amount, transaction_date, reference_no, status, description, account_id)
+         VALUES (?, ?, ?, ?, "Completed", ?, ?)'
+    )->execute([$source, $amount, $date, $reference, $description, $accountId]);
+    $transactionId = (int)$pdo->lastInsertId();
+
+    audit(
+        (int)$u['id'], $u['email'], $u['role'], 'transaction', 'financial_transactions',
+        $transactionId,
+        sprintf(
+            'Recorded transaction %s — %s (₱%s, Completed)',
+            $reference,
+            $description,
+            number_format($amount, 2)
+        )
+    );
+
+    respond([
+        'ok' => true,
+        'transaction' => [
+            'id' => $transactionId,
+            'date' => $date,
+            'reference' => $reference,
+            'source' => $source,
+            'description' => $description,
+            'amount' => $amount,
+            'status' => 'Completed',
+            'accountCode' => $accountCode,
+            'payableId' => $payableId,
+        ],
+    ]);
+}
+
 if ($action === 'state' && $method === 'POST') {
     $u = requireUser();
     if (!isFinanceAdmin($u) && !isHrAdmin($u)) {
@@ -1264,6 +1343,41 @@ if ($action === 'state' && $method === 'POST') {
                     : 'd:' . trim((string)$ex['description']) . '|' . number_format((float)$ex['amount'], 2, '.', '');
                 $preKeys[$key] = true;
             }
+            // A stale tab must never erase a transaction recorded from another
+            // tab. Treat the incoming list as an upsert: keep every database row
+            // that the browser snapshot does not already contain.
+            $txKey = static function (array $t): string {
+                return implode('|', [
+                    strtolower(trim((string)($t['reference'] ?? ''))),
+                    strtolower(trim((string)($t['description'] ?? ''))),
+                    number_format((float)($t['amount'] ?? 0), 2, '.', ''),
+                    strtolower(trim((string)($t['date'] ?? ''))),
+                ]);
+            };
+            $txRows = array_values($state['transactions']);
+            $incomingCounts = [];
+            foreach ($txRows as $t) {
+                $k = $txKey($t);
+                $incomingCounts[$k] = ($incomingCounts[$k] ?? 0) + 1;
+            }
+            $existingForMerge = $pdo->query(
+                "SELECT ft.transaction_id, ft.payroll_id, ft.costing_id,
+                        COALESCE(ft.transaction_type, 'Finance') AS source,
+                        ft.amount, ft.transaction_date AS date, ft.reference_no AS reference,
+                        ft.status, COALESCE(ft.description, '') AS description,
+                        (SELECT c.account_code FROM charts_of_accounts c
+                          WHERE c.account_id = ft.account_id LIMIT 1) AS accountCode
+                   FROM financial_transactions ft ORDER BY ft.transaction_id"
+            )->fetchAll();
+            foreach ($existingForMerge as $ex) {
+                $k = $txKey($ex);
+                if (($incomingCounts[$k] ?? 0) > 0) {
+                    $incomingCounts[$k]--;
+                } else {
+                    $txRows[] = $ex;
+                }
+            }
+
             $pdo->exec('DELETE FROM financial_transactions');
             $ins = $pdo->prepare(
                 'INSERT INTO financial_transactions
@@ -1272,7 +1386,7 @@ if ($action === 'state' && $method === 'POST') {
             );
             $acctLookUp = $pdo->prepare('SELECT account_id FROM charts_of_accounts WHERE account_code = ? LIMIT 1');
             $accountCache = [];
-            foreach ($state['transactions'] as $t) {
+            foreach ($txRows as $t) {
                 $accountCode = trim((string)($t['accountCode'] ?? ''));
                 $accountId = null;
                 if ($accountCode !== '') {
@@ -1284,6 +1398,15 @@ if ($action === 'state' && $method === 'POST') {
                         $accountCache[$accountCode] = $accountId;
                     }
                 }
+                $newRef = trim((string)($t['reference'] ?? ''));
+                $newKey = $newRef !== ''
+                    ? 'r:' . $newRef
+                    : 'd:' . trim((string)($t['description'] ?? '')) . '|' . number_format((float)($t['amount'] ?? 0), 2, '.', '');
+                $isNew = !isset($preKeys[$newKey]);
+                // New Finance transactions are recorded automatically as Completed;
+                // the user never chooses a status. Existing integration rows keep
+                // whatever status they already had.
+                $txStatus = $isNew ? 'Completed' : (string)($t['status'] ?? 'Pending');
                 $ins->execute([
                     $refPayroll[trim((string)($t['reference'] ?? ''))] ?? null,
                     $refCosting[trim((string)($t['reference'] ?? ''))] ?? null,
@@ -1291,17 +1414,13 @@ if ($action === 'state' && $method === 'POST') {
                     (float)($t['amount'] ?? 0),
                     $t['date'] ?? date('Y-m-d'),
                     $t['reference'] ?? '',
-                    $t['status'] ?? 'Pending',
+                    $txStatus,
                     $t['description'] ?? '',
                     $accountId,
                 ]);
                 // Announce genuinely new transactions in the notification feed
                 // (rows that already existed before this save stay silent).
-                $newRef = trim((string)($t['reference'] ?? ''));
-                $newKey = $newRef !== ''
-                    ? 'r:' . $newRef
-                    : 'd:' . trim((string)($t['description'] ?? '')) . '|' . number_format((float)($t['amount'] ?? 0), 2, '.', '');
-                if (!isset($preKeys[$newKey])) {
+                if ($isNew) {
                     audit(
                         (int)$u['id'], $u['email'], $u['role'], 'transaction', 'financial_transactions',
                         (int)$pdo->lastInsertId(),
@@ -1310,7 +1429,7 @@ if ($action === 'state' && $method === 'POST') {
                             $newRef !== '' ? $newRef : '(no reference)',
                             trim((string)($t['description'] ?? '')) ?: '—',
                             number_format((float)($t['amount'] ?? 0), 2),
-                            (string)($t['status'] ?? 'Pending')
+                            $txStatus
                         )
                     );
                 }
@@ -1558,12 +1677,10 @@ function expenseExportRows(array $state): array
 
     foreach ($state['payables'] ?? [] as $p) {
         $ref = $p['invoice'] ?? ('AP-' . ($p['id'] ?? ''));
-        $description = 'Accounts Payable · ' . $ref;
-        if (!empty($p['vendor'])) $description .= ' · ' . $p['vendor'];
         $rows[] = [
             'id' => 'AP-' . ($p['id'] ?? ''),
             'category' => 'Accounts Payable',
-            'vendor' => $description,
+            'vendor' => trim((string)($p['vendor'] ?? '')),
             'date' => $p['due'] ?? '',
             'amount' => $p['amount'] ?? 0,
             'status' => $p['status'] ?? '',
@@ -1577,12 +1694,10 @@ function expenseExportRows(array $state): array
 
     foreach ($state['receivables'] ?? [] as $r) {
         $ref = $r['invoice'] ?? ('AR-' . ($r['id'] ?? ''));
-        $description = 'Accounts Receivable · ' . $ref;
-        if (!empty($r['customer'])) $description .= ' · ' . $r['customer'];
         $rows[] = [
             'id' => 'AR-' . ($r['id'] ?? ''),
             'category' => 'Accounts Receivable',
-            'vendor' => $description,
+            'vendor' => trim((string)($r['customer'] ?? '')),
             'date' => $r['due'] ?? '',
             'amount' => $r['amount'] ?? 0,
             'status' => $r['status'] ?? '',
@@ -1595,6 +1710,27 @@ function expenseExportRows(array $state): array
     }
 
     return $rows;
+}
+
+// ---------- CLIENT-DATA STYLED XLSX EXPORT ----------
+if ($action === 'exportXlsx' && $method === 'POST') {
+    $u = requireUser();
+    if (!isFinanceAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
+    $b = requestBody();
+    $rows = $b['rows'] ?? [];
+    if (!is_array($rows)) respond(['ok' => false, 'message' => 'Invalid export rows.'], 400);
+    if (count($rows) > 20000) respond(['ok' => false, 'message' => 'Too many rows to export.'], 413);
+
+    sendStyledXlsx([
+        'filename'     => $b['filename'] ?? 'DEVS_FinanceReport',
+        'title'        => $b['title'] ?? 'Finance Report',
+        'metaLines'    => $b['metaLines'] ?? [],
+        'columns'      => $b['columns'] ?? [],
+        'rows'         => $rows,
+        'moneyColumns' => $b['moneyColumns'] ?? [],
+        'total'        => $b['total'] ?? null,
+        'totalLabel'   => $b['totalLabel'] ?? 'TOTAL'
+    ]);
 }
 
 // ---------- EXPORT ----------
@@ -1615,6 +1751,20 @@ if ($action === 'export' && $method === 'GET') {
 
     $baseFilename = preg_replace('/[^a-z0-9_-]/i', '-', $entity) . '-' . date('Y-m-d');
 
+    $labels = [
+        'accounts'      => 'Chart of Accounts',
+        'cashBank'      => 'Cash / Bank',
+        'expenses'      => 'Expenses',
+        'expenditure'   => 'Expenditure',
+        'payables'      => 'Accounts Payable',
+        'payments'      => 'Payments',
+        'receivables'   => 'Accounts Receivable',
+        'transactions'  => 'Financial Transactions'
+    ];
+    $company = trim((string)($state['settings']['company'] ?? '')) ?: 'D.E.V.S Management Inc.';
+    $title   = $labels[$entity] ?? (ucwords(str_replace(['_', '-'], ' ', $entity)) . ' Report');
+    $exportedBy = trim((string)($u['email'] ?? $u['username'] ?? ''));
+
     // --- PDF EXPORT (HTML Print Layout) ---
     if ($format === 'pdf') {
         header('Content-Type: text/html; charset=utf-8');
@@ -1626,7 +1776,7 @@ if ($action === 'export' && $method === 'GET') {
             tr:nth-child(even) { background: #fcf5f5; }
             @media print { body { padding: 0; } }
         </style></head><body onload='window.print()'>";
-        echo "<h2>" . ucfirst($entity) . " Report</h2>";
+        echo "<h2>" . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . "</h2>";
         echo "<p>Generated on " . date('Y-m-d H:i:s') . "</p>";
         echo "<table><thead><tr>";
         if ($rows) {
@@ -1642,11 +1792,59 @@ if ($action === 'export' && $method === 'GET') {
         exit;
     }
 
+    // --- STYLED XLSX EXPORT (real Excel workbook with the light-red template) ---
+    if ($format === 'xlsx') {
+        $pretty = static function ($key) {
+            $key = preg_replace('/([a-z0-9])([A-Z])/', '$1 $2', (string)$key);
+            return ucwords(str_replace(['_', '-'], ' ', $key));
+        };
+        $isMoney = static function ($key) {
+            return (bool)preg_match('/(amount|balance|salary|total|paid|due)/i', (string)$key);
+        };
+        $keys = $rows ? array_keys($rows[0]) : [];
+        $columns = [];
+        $moneyColumns = [];
+        foreach ($keys as $index => $key) {
+            $columns[] = ['label' => $pretty($key)];
+            if ($isMoney($key)) $moneyColumns[] = $index;
+        }
+        $tableRows = [];
+        foreach ($rows as $row) $tableRows[] = array_values($row);
+        $total = null;
+        $amountIndex = array_search('amount', $keys, true);
+        if ($amountIndex !== false) {
+            $total = 0.0;
+            foreach ($rows as $row) {
+                $total += (float)str_replace(',', '', (string)($row['amount'] ?? 0));
+            }
+        }
+
+        sendStyledXlsx([
+            'filename'     => $baseFilename,
+            'title'        => $title,
+            'metaLines'    => [$company, $title, 'Generated On: ' . date('Y-m-d H:i:s'), 'Generated By: ' . $exportedBy],
+            'columns'      => $columns,
+            'rows'         => $tableRows,
+            'moneyColumns' => $moneyColumns,
+            'total'        => $total,
+            'totalLabel'   => 'TOTAL'
+        ]);
+    }
+
     // --- CSV EXPORT (Default) ---
     $filename = $baseFilename . '.csv';
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     $out = fopen('php://output', 'wb');
+
+    /* Every CSV carries the same printed-report template at the top: company,
+       report title, and generation details, then a blank line before the data. */
+    fputcsv($out, [$company]);
+    fputcsv($out, [$title]);
+    fputcsv($out, ['Generated On: ' . date('Y-m-d H:i:s')]);
+    fputcsv($out, ['Generated By: ' . $exportedBy]);
+    fputcsv($out, []);
+
     if ($rows) {
         fputcsv($out, array_keys($rows[0]));
         foreach ($rows as $r) fputcsv($out, array_values($r));

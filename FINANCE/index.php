@@ -42,7 +42,7 @@ unset($_SESSION['redirect_guard']);
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>D.E.V.S · Finance Dashboard</title>
-    <link rel="stylesheet" href="style.css?v=20261121budget1">
+    <link rel="stylesheet" href="style.css?v=20261130moneyoutaccounttype1">
   <link rel="stylesheet" href="procurement_ap_inbox.css?v=3">
 </head>
 <body>
@@ -75,9 +75,18 @@ unset($_SESSION['redirect_guard']);
                 <a href="#" class="nav-item" data-page="cashBank">
                     <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12V8H6a2 2 0 0 1-2-2 2 2 0 0 1 2-2h12v4"/><path d="M4 8v10a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg></span>
                     Cash/Bank</a>
+                <a href="#" class="nav-item" data-page="moneyIn">
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20V5"/><path d="m6 11 6-6 6 6"/></svg></span>
+                    Money In</a>
+                <a href="#" class="nav-item" data-page="moneyOut">
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15"/><path d="m6 13 6 6 6-6"/></svg></span>
+                    Money Out</a>
                 <a href="#" class="nav-item" data-page="expenses">
                     <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
                     Expenses</a>
+                <a href="#" class="nav-item" data-page="expenditure">
+                    <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16v-5M12 16V7M17 16v-3"/></svg></span>
+                    Expenditure</a>
                 <a href="#" class="nav-item" data-page="quotations">
                     <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg></span>
                     Quotation</a>
@@ -188,7 +197,7 @@ unset($_SESSION['redirect_guard']);
 
     <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
 
-    <script src="functions.js?v=20261121budget1" defer></script>
+    <script src="functions.js?v=20261130expensecategorytext1" defer></script>
   <script src="procurement_ap_inbox.js?v=15" defer></script>
 </body>
 </html>

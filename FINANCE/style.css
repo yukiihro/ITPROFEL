@@ -4474,7 +4474,7 @@ table.data-table {
 
 /* Keep columns readable on phones: tables stay wider than the screen
    so the swipe has somewhere to go. */
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
     .dash-table { min-width: 430px; }
     .coa-table { min-width: 720px; }
     .receivables-full-table { min-width: 820px; }
@@ -4487,6 +4487,7 @@ table.data-table {
     .exd-table { min-width: 860px; }
     .fin-preview-table { min-width: 640px; }
     .data-table { min-width: 640px; }
+    .fin-detail-table { min-width: 560px; }
 }
 .at-datetime { color: #6b7280; font-size: 12.5px; white-space: nowrap; }
 
@@ -5470,3 +5471,884 @@ input[type="search"]::-moz-search-cancel-button {
 .guide-help p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-muted); }
 .guide-help strong { color: var(--text-strong); }
 @media (max-width: 720px) { .guide-grid { grid-template-columns: 1fr; } }
+
+/* ============================================================
+   READABILITY — larger fonts and roomier tables (screen only)
+   ============================================================ */
+@media screen {
+    html, body { font-size: 16px !important; }
+
+    .sidebar-nav .nav-item,
+    .topbar-user-text strong,
+    .topbar-user-text small,
+    .fin-stat-label,
+    .fin-stat-value,
+    .card-header h3,
+    .section-title,
+    .sett-tab,
+    .coa-card-title,
+    .guide-intro h2,
+    .guide-link h3,
+    .guide-panel-head h3,
+    .guide-help h3,
+    button,
+    input,
+    select,
+    textarea {
+        font-size: 15px !important;
+    }
+
+    .fin-stat-value,
+    .coa-page-title,
+    .guide-intro h2 { font-size: 18px !important; }
+
+    .dash-table,
+    .payables-full-table,
+    .receivables-full-table,
+    .invoice-voucher-table,
+    .exd-table,
+    .pmh-table,
+    .fin-preview-table,
+    .fin-detail-table,
+    .cash-accounts-card table,
+    .cash-transactions-card table,
+    .data-table {
+        font-size: 15px !important;
+    }
+
+    .dash-table thead th,
+    .payables-full-table thead th,
+    .receivables-full-table thead th,
+    .invoice-voucher-table thead th,
+    .exd-table thead th,
+    .pmh-table thead th,
+    .fin-preview-table thead th,
+    .cash-accounts-card table thead th,
+    .cash-transactions-card table thead th,
+    .data-table thead th {
+        font-size: 15px !important;
+        padding: 16px 18px !important;
+    }
+
+    .dash-table tbody td,
+    .payables-full-table tbody td,
+    .receivables-full-table tbody td,
+    .invoice-voucher-table tbody td,
+    .exd-table tbody td,
+    .pmh-table tbody td,
+    .fin-preview-table tbody td,
+    .cash-accounts-card table tbody td,
+    .cash-transactions-card table tbody td,
+    .data-table tbody td {
+        font-size: 15px !important;
+        padding: 16px 18px !important;
+    }
+
+    .coa-table,
+    .coa-table thead th,
+    .coa-table tbody td,
+    .fin-detail-table thead th,
+    .fin-detail-table tbody td {
+        font-size: 14px !important;
+    }
+
+    .coa-table thead th,
+    .coa-table tbody td,
+    .fin-detail-table thead th,
+    .fin-detail-table tbody td { padding: 12px 14px !important; }
+
+    .coa-table .coa-view-btn {
+        font-size: 12px !important;
+        padding: 5px 10px !important;
+    }
+
+    .custom-filter-btn,
+    .custom-filter-menu li,
+    .custom-filter-menu .ss-search,
+    .exd-search input,
+    .coa-search-box input,
+    .payables-header-left .search-wrap input,
+    .cash-toolbar .search-wrap input,
+    .cash-recent-toolbar .search-wrap input,
+    .at-toolbar .exd-search input,
+    .toolbar .search-wrap input {
+        font-size: 14px !important;
+    }
+}
+
+@media screen and (max-width: 900px) {
+    .dash-table { min-width: 520px; }
+    .coa-table { min-width: 860px; }
+    .receivables-full-table { min-width: 940px; }
+    .payables-full-table { min-width: 760px; }
+    .cash-accounts-card table,
+    .cash-transactions-card table { min-width: 840px; }
+    .invoice-voucher-table { min-width: 880px; }
+    .pmh-table { min-width: 940px; }
+    .at-table,
+    .exd-table { min-width: 980px; }
+    .fin-preview-table { min-width: 760px; }
+    .data-table { min-width: 760px; }
+    .fin-detail-table { min-width: 640px; }
+}
+
+/* ============================================================
+   READABILITY 2 — dashboard cards, summary chart, and flows
+   ============================================================ */
+@media screen {
+    /* Stat cards: larger, clearer, better visual weight */
+    .fin-stat-grid,
+    .fin-stat-grid-secondary,
+    .cash-stat-grid,
+    .pm-stat-grid { gap: 18px; }
+
+    .fin-stat-card,
+    .cash-stat-grid .fin-stat-card,
+    .pm-stat-grid .fin-stat-card {
+        min-height: 150px;
+        padding: 22px 24px 18px;
+        gap: 14px;
+        border-color: #e2d2d2;
+        box-shadow: 0 4px 14px rgba(120, 10, 10, 0.08);
+    }
+
+    .fin-stat-grid-secondary .fin-stat-card,
+    .cash-stat-grid .fin-stat-card,
+    .pm-stat-grid .fin-stat-card { min-height: 130px; }
+
+    .fin-stat-card .fin-stat-icon,
+    .pm-stat-grid .fin-stat-icon {
+        width: 44px;
+        height: 44px;
+        padding: 10px;
+        border-radius: 12px;
+    }
+
+    .fin-stat-card .fin-stat-trend {
+        bottom: 18px;
+        left: 24px;
+        font-size: 22px;
+    }
+
+    .fin-stat-card .fin-stat-label,
+    .cash-stat-grid .fin-stat-label {
+        font-size: 16px !important;
+        font-weight: 700;
+        color: #1f1f1f;
+    }
+
+    .fin-stat-card .fin-stat-value,
+    .cash-stat-grid .fin-stat-value,
+    .pm-stat-grid .fin-stat-value {
+        font-size: 30px !important;
+        line-height: 1.1;
+        letter-spacing: -0.5px;
+        margin: 2px 0 0;
+        color: #111;
+    }
+
+    .fin-tx-stats-col .fin-stat-card {
+        min-height: 110px;
+        padding: 16px;
+    }
+    .fin-tx-stats-col .fin-stat-icon {
+        width: 36px;
+        height: 36px;
+        padding: 8px;
+    }
+    .fin-tx-stats-col .fin-stat-label { font-size: 13px !important; }
+    .fin-tx-stats-col .fin-stat-value { font-size: 24px !important; }
+
+    /* Financial Summary: stronger contrast and larger labels */
+    .fin-summary-panel {
+        border-color: #e6c5c5;
+        box-shadow: 0 8px 24px rgba(120, 10, 10, 0.10);
+    }
+    .fin-summary-header { padding: 24px 28px 18px; }
+    .fin-summary-title .fin-summary-icon {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+    }
+    .fin-summary-title h3 {
+        font-size: 22px !important;
+        color: #5f0b0d;
+    }
+    .fin-summary-title p {
+        font-size: 14px !important;
+        color: #6f4f4f;
+    }
+    .fin-summary-filters button {
+        font-size: 14px !important;
+        padding: 10px 18px;
+    }
+    .fin-summary-filters .dot { width: 10px; height: 10px; }
+
+    .fin-summary-chart-wrap { padding: 14px 28px 0; }
+    .fin-summary-y-axis {
+        font-size: 13px !important;
+        height: 300px;
+        min-width: 92px;
+        color: #6f4f4f;
+    }
+    .fin-summary-chart { height: 300px; }
+    .fin-summary-bars {
+        grid-auto-columns: minmax(80px, 1fr);
+        gap: 16px;
+    }
+    .fin-summary-bar-value {
+        font-size: 13px !important;
+        margin-bottom: 8px;
+        color: #5f0b0d;
+    }
+    .fin-summary-bar-label {
+        font-size: 13px !important;
+        color: #6f4f4f;
+        bottom: 2px;
+    }
+    .fin-summary-x-axis { font-size: 14px !important; }
+
+    .fin-summary-footer { background: #fbe2e2; }
+    .fin-summary-stat {
+        padding: 20px 28px;
+        gap: 16px;
+    }
+    .fin-summary-stat-icon {
+        width: 42px;
+        height: 42px;
+        font-size: 18px;
+    }
+    .fin-summary-stat span {
+        font-size: 14px !important;
+        font-weight: 600;
+        color: #6f4f4f;
+    }
+    .fin-summary-stat strong {
+        font-size: 22px !important;
+        color: #5f0b0d;
+    }
+
+    /* Money In / Money Out breakdowns */
+    .money-flow-card {
+        padding: 24px;
+        border-color: #e5d5d5;
+    }
+    .money-flow-head h3 { font-size: 20px !important; }
+    .money-flow-total {
+        font-size: 15px !important;
+        padding: 6px 14px;
+    }
+    .money-flow-card .search-wrap input { font-size: 14px !important; }
+    .flow-row { font-size: 14px !important; }
+    .flow-date { width: 56px; font-size: 13px; }
+    .flow-amount { width: 96px; font-size: 14px; }
+    .flow-row-lg { padding: 14px 16px; }
+    .flow-row-lg .flow-amount {
+        font-size: 17px !important;
+        min-width: 140px;
+    }
+
+    .dash-card-title { font-size: 18px !important; }
+}
+
+/* ============================================================
+   READABILITY 3 — neutral dashboard table + larger card contents
+   ============================================================ */
+@media screen {
+    /* Dashboard Recent Transaction table: remove red */
+    .dash-card-title {
+        color: #1f2937 !important;
+    }
+    .dash-table thead th {
+        background: #f3f4f6 !important;
+        color: #1f2937 !important;
+        border-bottom: 2px solid #d1d5db !important;
+    }
+    .dash-table tbody td {
+        border-bottom: 1px solid #e5e7eb !important;
+    }
+    .dash-table .status-text.is-paid       { color: #15803d !important; }
+    .dash-table .status-text.is-fulfilling { color: #b45309 !important; }
+    .dash-table .status-text.is-overdue    { color: #b45309 !important; }
+    .dash-table .status-text.is-pending    { color: #6b7280 !important; }
+
+    /* Finance Budget card contents */
+    .pm-budget-card {
+        padding: 20px 24px;
+    }
+    .pm-budget-card .payment-summary-head h3 {
+        font-size: 18px !important;
+    }
+    .pm-budget-head p {
+        font-size: 14px !important;
+        color: #5d5d5d;
+    }
+    .pm-budget-loading,
+    .pm-budget-error {
+        font-size: 15px !important;
+    }
+    .pm-budget-list > div {
+        font-size: 15px !important;
+        padding: 12px 0 !important;
+    }
+    .pm-budget-list > div strong {
+        font-size: 16px !important;
+    }
+    .pm-budget-list .pm-budget-available strong {
+        font-size: 19px !important;
+    }
+    .pm-budget-modal-note {
+        font-size: 14px !important;
+    }
+
+    /* Money In / incoming from Procurement rows */
+    .money-flow-head h3 {
+        font-size: 22px !important;
+    }
+    .money-flow-total {
+        font-size: 16px !important;
+    }
+    .money-flow-card .search-wrap input {
+        font-size: 15px !important;
+    }
+    .flow-row {
+        font-size: 16px !important;
+    }
+    .flow-date {
+        width: 64px;
+        font-size: 14px;
+    }
+    .flow-amount {
+        width: 110px;
+        font-size: 16px;
+    }
+    .flow-row-lg {
+        padding: 16px 18px;
+    }
+    .flow-row-lg .flow-amount {
+        font-size: 19px !important;
+        min-width: 150px;
+    }
+    .fin-summary-bar-label {
+        font-size: 14px !important;
+    }
+}
+
+/* ============================================================
+   FINANCIAL SUMMARY — neutral colors, no red
+   ============================================================ */
+@media screen {
+    .fin-summary-panel {
+        background: #ffffff !important;
+        border-color: #e5e7eb !important;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+    }
+
+    .fin-summary-title .fin-summary-icon {
+        background: #f3f4f6 !important;
+        color: #374151 !important;
+    }
+    .fin-summary-title h3 {
+        color: #1f2937 !important;
+    }
+    .fin-summary-title p {
+        color: #6b7280 !important;
+    }
+
+    .fin-summary-filters button {
+        border-color: #d1d5db !important;
+        color: #374151 !important;
+    }
+    .fin-summary-filters button:hover {
+        background: #f9fafb !important;
+    }
+    .fin-summary-filters button.is-active {
+        background: #374151 !important;
+        color: #ffffff !important;
+        border-color: #374151 !important;
+    }
+    .fin-summary-filters .dot-overdue,
+    .fin-summary-filters .dot-rejected {
+        background: #6b7280 !important;
+    }
+
+    .fin-summary-grid-lines > div {
+        border-top-color: #e5e7eb !important;
+    }
+    .fin-summary-y-axis {
+        color: #6b7280 !important;
+    }
+    .fin-summary-bar-value {
+        color: #374151 !important;
+    }
+    .fin-summary-bar-label {
+        color: #6b7280 !important;
+    }
+    .fin-summary-bar-col[data-status="overdue"] .fin-summary-bar-fill {
+        background: #b45309 !important;
+    }
+    .fin-summary-x-axis {
+        color: #374151 !important;
+    }
+
+    .fin-summary-footer {
+        border-top-color: #e5e7eb !important;
+        background: #f9fafb !important;
+    }
+    .fin-summary-stat {
+        border-right-color: #e5e7eb !important;
+    }
+    .fin-summary-stat-icon {
+        background: #f3f4f6 !important;
+        color: #374151 !important;
+    }
+    .fin-summary-stat span {
+        color: #6b7280 !important;
+    }
+    .fin-summary-stat strong {
+        color: #111827 !important;
+    }
+}
+
+/* ============================================================
+   FINANCIAL REPORTS — larger page and export dialog text
+   ============================================================ */
+@media screen {
+    .fr-page { gap: 18px; }
+
+    .fr-btn,
+    .fr-actions .coa-export-top-btn {
+        font-size: 14px !important;
+        padding: 10px 18px !important;
+    }
+    .fr-btn svg,
+    .fr-actions .coa-export-top-btn svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .fr-stats { gap: 16px; }
+    .fr-stat {
+        padding: 20px 22px 22px;
+        gap: 16px;
+    }
+    .fr-stat-icon {
+        width: 44px;
+        height: 44px;
+        padding: 10px;
+        border-radius: 12px;
+    }
+    .fr-stat-label {
+        font-size: 16px !important;
+    }
+    .fr-stat-value {
+        margin-left: 52px;
+        font-size: 28px !important;
+    }
+
+    .fr-date span {
+        font-size: 14px !important;
+    }
+    .fr-date input {
+        font-size: 15px !important;
+        height: 40px;
+    }
+
+    .fr-report { padding: 18px; }
+    .fr-report-title {
+        font-size: 22px !important;
+    }
+    .fr-row {
+        font-size: 16px !important;
+        padding: 16px 14px;
+    }
+    .fr-row-head {
+        font-size: 16px !important;
+        padding: 14px;
+    }
+    .fr-empty {
+        font-size: 15px !important;
+    }
+
+    /* Export Report dialog */
+    .modal.fin-export-modal { max-width: 460px; }
+    .fin-export-modal .modal-body { padding: 24px 26px 26px; }
+    .fx-head h3 { font-size: 20px !important; }
+    .fx-head p { font-size: 15px !important; }
+    .fx-label,
+    .fx-label-lg { font-size: 16px !important; }
+    .fx-format-card { font-size: 15px !important; padding: 12px; }
+    .fx-row input,
+    .fx-filter select,
+    .fx-range input { font-size: 15px !important; }
+    .fx-filter small { font-size: 14px !important; }
+    .fx-btn { font-size: 15px !important; }
+    .fx-options-head h3 { font-size: 18px !important; }
+    .fx-info-row span { font-size: 13px !important; }
+    .fx-info-row strong { font-size: 15px !important; }
+}
+
+/* ============================================================
+   FINANCE — remove subtext / secondary descriptions
+   ============================================================ */
+@media screen {
+    .topbar-context span,
+    #pageSubtitle,
+    .fin-summary-title p,
+    .fin-detail-sub,
+    .view-subtitle,
+    .fin-report-sub,
+    .pm-budget-head p,
+    .pm-budget-modal-note,
+    .fx-head p,
+    .section-title .hint,
+    .card-header .hint {
+        display: none !important;
+    }
+}
+
+/* ============================================================
+   FINANCE — modal subtext cleanup and clean spacing
+   ============================================================ */
+@media screen {
+    .view-modal-left > p,
+    .voucher-left > p,
+    .export-modal-header p,
+    .export-text-wrap span,
+    .fx-info-row span {
+        display: none !important;
+    }
+
+    .view-modal-left > h3,
+    .voucher-left > h3 {
+        margin-bottom: 0 !important;
+    }
+
+    .modal.receivable-view-modal .view-modal-right h2 {
+        margin-bottom: 24px !important;
+    }
+
+    .export-modal-header {
+        padding: 16px 24px;
+    }
+
+    .fx-head {
+        margin-bottom: 12px;
+    }
+
+    .fin-report-head-text h3 {
+        margin-bottom: 0 !important;
+    }
+
+    .fin-summary-title,
+    .pm-budget-head {
+        align-items: center;
+    }
+
+    .fin-stat-card,
+    .fr-stat,
+    .fr-card,
+    .fin-summary-panel {
+        border: 1px solid #e5e7eb;
+    }
+
+    .modal {
+        border: 1px solid rgba(0, 0, 0, 0.08);
+    }
+}
+
+/* ============================================================
+   FINANCE — larger text in view / action dialogs
+   ============================================================ */
+@media screen {
+    .modal-header h3 {
+        font-size: 20px !important;
+    }
+    .modal-body {
+        font-size: 15px;
+    }
+
+    .view-modal-left h3,
+    .voucher-left h3 {
+        font-size: 20px !important;
+    }
+
+    .modal.receivable-view-modal .view-modal-right h2 {
+        font-size: 26px !important;
+    }
+    .modal.receivable-view-modal .view-modal-row {
+        font-size: 16px !important;
+    }
+    .modal.receivable-view-modal .view-modal-row span {
+        width: 130px;
+    }
+    .modal.receivable-view-modal .view-modal-row strong {
+        font-size: 16px !important;
+    }
+    .modal.receivable-view-modal .acc-btn-cancel {
+        font-size: 14px !important;
+        padding: 10px 26px;
+    }
+
+    .fin-detail h3 {
+        font-size: 28px !important;
+    }
+    .fin-detail-total {
+        font-size: 16px !important;
+    }
+    .fin-detail-total strong {
+        font-size: 20px !important;
+    }
+    .fin-detail-actions .acc-btn-cancel {
+        font-size: 14px !important;
+        padding: 11px 24px;
+    }
+
+    .voucher-modal .split-section-header h3 {
+        font-size: 17px !important;
+    }
+    .voucher-modal .split-field label {
+        font-size: 14px !important;
+    }
+    .voucher-modal .split-field input:not([type="file"]),
+    .voucher-modal .split-field select,
+    .voucher-modal .split-field textarea,
+    .voucher-modal .ss-trigger {
+        font-size: 15px !important;
+        padding: 11px 14px;
+        min-height: 42px;
+    }
+    .voucher-modal .ss-search {
+        font-size: 14px !important;
+        padding: 9px 12px;
+    }
+    .voucher-modal .ss-option {
+        font-size: 15px !important;
+        padding: 10px 12px;
+    }
+    .voucher-modal .ss-empty {
+        font-size: 14px !important;
+    }
+    .voucher-modal .upload-box strong {
+        font-size: 14px !important;
+    }
+    .voucher-modal .upload-box small,
+    .voucher-modal .upload-file-name {
+        font-size: 13px !important;
+    }
+    .voucher-modal .btn-cancel-pill,
+    .voucher-modal .btn-save-pill,
+    .voucher-modal .btn-delete-pill {
+        font-size: 14px !important;
+        padding: 11px 24px;
+    }
+
+    .fin-report-head-text h3 {
+        font-size: 20px !important;
+    }
+    .fin-report-filter,
+    .fin-report-search input {
+        font-size: 14px !important;
+    }
+
+    .export-modal-header h3 {
+        font-size: 20px !important;
+    }
+    .export-section-title,
+    .export-text-wrap strong {
+        font-size: 15px !important;
+    }
+}
+
+/* ============================================================
+   FINANCE — larger Quotation action text and review dialog
+   ============================================================ */
+@media screen {
+    /* Table row actions: View / Review */
+    #quotationsTable .qtn-action-btn {
+        font-size: 16px !important;
+        padding: 11px 20px !important;
+    }
+
+    /* Review / View quotation dialog */
+    .quotation-review > div:first-child > div {
+        padding: 10px 0 !important;
+        border-bottom-color: #e5e7eb !important;
+    }
+    .quotation-review > div:first-child > div span {
+        font-size: 16px !important;
+    }
+    .quotation-review > div:first-child > div span:first-child {
+        color: #6b7280 !important;
+    }
+    .quotation-review > div:first-child > div span:last-child {
+        color: #111827 !important;
+    }
+
+    .quotation-review h4 {
+        font-size: 17px !important;
+        color: #374151 !important;
+    }
+    .quotation-review .payables-full-table {
+        font-size: 15px !important;
+    }
+    .quotation-review .payables-full-table thead th,
+    .quotation-review .payables-full-table tbody td {
+        font-size: 15px !important;
+        padding: 12px 14px !important;
+    }
+    .quotation-review > div[style*="color:#8a8f98"],
+    .quotation-review > div[style*="background:#f8f4f4"] {
+        font-size: 15px !important;
+    }
+
+    .quotation-review label {
+        font-size: 15px !important;
+        color: #374151 !important;
+    }
+    .quotation-review #qtnNote {
+        font-size: 15px !important;
+        padding: 12px 14px !important;
+    }
+    .quotation-review .btn {
+        font-size: 16px !important;
+        padding: 11px 22px !important;
+    }
+}
+
+/* ============================================================
+   FINANCIAL TRANSACTIONS — three stat cards after removing the
+   Pending/Approved status card
+   ============================================================ */
+@media screen {
+    .fin-tx-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+    .fin-tx-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .fin-tx-stat-grid { grid-template-columns: 1fr; }
+}
+
+/* ============================================================
+   QUOTATION — keep Review and Archive on one line
+   ============================================================ */
+@media screen {
+    #quotationsTable { min-width: 1180px; }
+    #quotationsTable thead th:last-child,
+    #quotationsTable tbody td:last-child {
+        min-width: 240px;
+        white-space: nowrap;
+    }
+}
+
+/* ============================================================
+   TOASTS — always render above modals, overlays, and dropdowns
+   ============================================================ */
+@media screen {
+    .toast-stack {
+        z-index: 2147483647 !important;
+    }
+}
+
+/* ============================================================
+   MONEY IN / MONEY OUT — dedicated table pages aligned with
+   the Cash / Bank breakdown
+   ============================================================ */
+@media screen {
+    .money-flow-stat-grid { grid-template-columns: minmax(0, 420px); }
+    #mfFlowTable { min-width: 860px; }
+    #mfFlowTable .flow-amount { font-weight: 700; }
+    .mf-received-by { color: #6b7280; white-space: nowrap; }
+
+    .money-flow-period-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        margin-top: 16px;
+    }
+    .money-flow-period-card {
+        background: #fff;
+        border: 1px solid #e5e5e5;
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .money-flow-period-card .money-flow-head { margin-bottom: 0; }
+    .money-flow-period-range { font-size: 12px; color: #8a8f98; }
+    .money-flow-period-table-wrap {
+        max-height: 320px;
+        overflow: auto;
+        border: 1px solid #eee;
+        border-radius: 8px;
+    }
+    .money-flow-period-table {
+        width: 100%;
+        min-width: 600px;
+        border-collapse: collapse;
+        font-size: 15px !important;
+    }
+    .money-flow-period-table th,
+    .money-flow-period-table td {
+        padding: 16px 18px !important;
+        border-bottom: 1px solid #f0f0f0;
+        vertical-align: top;
+        text-align: left;
+        font-size: 15px !important;
+    }
+    .money-flow-period-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #faf7f7;
+        color: #7a0b0d;
+        font-size: 15px !important;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .money-flow-period-table tbody td:first-child { white-space: nowrap; color: #6b7280; }
+    .money-flow-period-table tbody td:nth-child(2) { white-space: nowrap; }
+    .money-flow-period-table tbody td:nth-child(3) { min-width: 180px; overflow-wrap: anywhere; }
+    .money-flow-period-table tbody td:nth-child(4) { color: #6b7280; white-space: nowrap; }
+    .money-flow-period-amount { font-weight: 700; white-space: nowrap; }
+    .money-flow-period-card.is-in .money-flow-period-amount { color: #1f9c50; }
+    .money-flow-period-card.is-out .money-flow-period-amount { color: #c2181a; }
+    .money-flow-period-empty { text-align: center; color: #999; padding: 24px 18px !important; }
+    .money-flow-period-table tfoot th,
+    .money-flow-period-table tfoot td {
+        position: sticky;
+        bottom: 0;
+        background: #fff;
+        border-top: 1px solid #e5e5e5;
+        border-bottom: 0;
+        font-weight: 700;
+        color: #222;
+    }
+    .money-flow-period-btn { align-self: flex-start; margin-top: auto; }
+    .mf-view-btn { font-size: 13px; padding: 8px 14px; }
+    .payables-header-left .custom-filter-dropdown,
+    .money-flow-dept-filter { flex-shrink: 0; }
+}
+
+/* ============================================================
+   EXPENDITURE — combined voucher / AP / AR / payroll ledger
+   ============================================================ */
+@media screen {
+    #expenditureTable { min-width: 1000px; }
+    .expenditure-type {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 99px;
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        color: #7a0b0d;
+        background: #fdeaea;
+    }
+    .expenditure-type-payroll { color: #285ea1; background: #e8f0fb; }
+    .expenditure-type-accounts-payable { color: #b26a00; background: #fdf3e1; }
+    .expenditure-type-accounts-receivable { color: #1f7a55; background: #e7f6ee; }
+}

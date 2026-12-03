@@ -140,6 +140,7 @@ include __DIR__ . '/includes/header.php';
                 <tr>
                     <th>Inventory Request</th>
                     <th>Items Delivered</th>
+                    <th>Quantity</th>
                     <th>Inventory Status</th>
                     <th>Sales Approval</th>
                     <th>Delivery Receipt</th>
@@ -148,7 +149,7 @@ include __DIR__ . '/includes/header.php';
             </thead>
             <tbody>
                 <?php if (!$rows): ?>
-                    <tr><td colspan="6" class="empty-row">No Inventory deliveries are waiting for Sales approval.</td></tr>
+                    <tr><td colspan="7" class="empty-row">No Inventory deliveries are waiting for Sales approval.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($rows as $row): ?>
                     <?php $items = json_decode((string)$row['items_json'], true); $items = is_array($items) ? $items : []; ?>
@@ -157,7 +158,14 @@ include __DIR__ . '/includes/header.php';
                         <td>
                             <?php foreach ($items as $item): ?>
                                 <div><strong><?= htmlspecialchars((string)($item['item_name'] ?? 'Item')) ?></strong><?= !empty($item['size']) ? ' / Size ' . htmlspecialchars((string)$item['size']) : '' ?><br>
-                                    <small><?= htmlspecialchars((string)($item['delivered_quantity'] ?? 0)) ?> / <?= htmlspecialchars((string)($item['approved_quantity'] ?? $item['requested_quantity'] ?? 0)) ?> <?= htmlspecialchars((string)($item['unit'] ?? 'pcs')) ?></small>
+                                    <small><?= htmlspecialchars((string)($item['unit'] ?? 'pcs')) ?></small>
+                                </div>
+                            <?php endforeach; ?>
+                        </td>
+                        <td>
+                            <?php foreach ($items as $item): ?>
+                                <div><strong><?= htmlspecialchars((string)($item['delivered_quantity'] ?? 0)) ?></strong><br>
+                                    <small>of <?= htmlspecialchars((string)($item['approved_quantity'] ?? $item['requested_quantity'] ?? 0)) ?></small>
                                 </div>
                             <?php endforeach; ?>
                         </td>

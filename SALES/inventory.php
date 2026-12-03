@@ -52,6 +52,7 @@ if ($rows) {
 }
 
 include __DIR__ . '/includes/header.php';
+$isSalesStaff = ((string)(currentUser()['role'] ?? '') === 'Sales Staff');
 ?>
 <?php if ($error): ?>
     <div class="alert error"><?= htmlspecialchars($error) ?></div>
@@ -81,13 +82,13 @@ include __DIR__ . '/includes/header.php';
                         <th>TEAM SALES STOCK</th>
                         <th>FIXED PRICE</th>
                         <th>REORDER LEVEL</th>
-                        <th>STATUS</th>
+                        <?php if (!$isSalesStaff): ?><th>STATUS</th><?php endif; ?>
                         <th>LAST UPDATED</th>
                     </tr>
                 </thead>
                 <tbody>
                 <?php if (!$rows): ?>
-                    <tr><td colspan="10" style="text-align:center;padding:30px;">No Team Sales inventory yet. Approved Inventory stock-outs will appear here.</td></tr>
+                    <tr><td colspan="<?= $isSalesStaff ? 9 : 10 ?>" style="text-align:center;padding:30px;">No Team Sales inventory yet. Approved Inventory stock-outs will appear here.</td></tr>
                 <?php else: ?>
                     <?php foreach ($rows as $r): ?>
                     <tr>
@@ -99,7 +100,7 @@ include __DIR__ . '/includes/header.php';
                         <td><strong><?= htmlspecialchars(rtrim(rtrim(number_format((float)$r['stock_quantity'],2,'.',''), '0'), '.')) ?></strong></td>
                         <td><?= (float)$r['unit_price'] > 0 ? peso((float)$r['unit_price']) : 'Not set' ?></td>
                         <td><?= htmlspecialchars(rtrim(rtrim(number_format((float)$r['reorder_level'],2,'.',''), '0'), '.')) ?></td>
-                        <td><span class="badge <?= badgeClass($r['status']) ?>"><?= htmlspecialchars($r['status']) ?></span></td>
+                        <?php if (!$isSalesStaff): ?><td><span class="badge <?= badgeClass($r['status']) ?>"><?= htmlspecialchars($r['status']) ?></span></td><?php endif; ?>
                         <td><?= htmlspecialchars($r['last_updated']) ?></td>
                     </tr>
                     <?php endforeach; ?>

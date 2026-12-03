@@ -2,6 +2,7 @@
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/customer-identity.php';
 requireSalesAdmin();
 
 $pdo = getDB();
@@ -14,11 +15,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($userId <= 0 || !in_array($decision, ['approve', 'reject'], true)) {
         $error = 'Invalid account verification request.';
+    } elseif ($decision === 'approve' && (
+        ($_POST['identity_verified'] ?? '') !== '1'
+        || !isset($_SESSION['customer_identity_viewed'][$userId])
+        || time() - (int)$_SESSION['customer_identity_viewed'][$userId] > 1800
+    )) {
+        $error = 'Open and review the customer ID image, then confirm it is valid before approving.';
     } else {
         try {
             $pdo->beginTransaction();
             $stmt = $pdo->prepare("
-                SELECT u.user_id, u.customer_id, u.full_name
+                SELECT u.user_id, u.customer_id, u.full_name, u.identity_document_path
                 FROM users u
                 WHERE u.user_id = ? AND u.role = 'Customer' AND u.account_status = 'Pending'
                 FOR UPDATE
@@ -29,6 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$account) {
                 $pdo->rollBack();
                 $error = 'This account is no longer pending verification.';
+            } elseif ($decision === 'approve' && customerIdentityDocumentPath((string)($account['identity_document_path'] ?? '')) === null) {
+                $pdo->rollBack();
+                $error = 'A valid uploaded ID image is required before approving this account.';
             } else {
                 $approved = $decision === 'approve';
                 $accountStatus = $approved ? 'Approved' : 'Rejected';
@@ -45,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $userId
                 );
                 $pdo->commit();
+                unset($_SESSION['customer_identity_viewed'][$userId]);
                 header('Location: customer_account_approvals.php?status=' . strtolower($accountStatus));
                 exit;
             }
@@ -59,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $accounts = $pdo->query("
-    SELECT u.user_id, u.full_name, u.username, u.created_at,
+    SELECT u.user_id, u.full_name, u.username, u.created_at, u.identity_document_path,
            c.customer_code, c.email, c.phone, c.address, c.city, c.province
     FROM users u
     JOIN customers c ON c.cus_id = u.customer_id
@@ -87,22 +98,25 @@ include __DIR__ . '/includes/header.php';
     <div class="table-wrap">
         <table class="data-table">
             <thead>
-                <tr><th>Customer</th><th>Username</th><th>Contact</th><th>Address</th><th>Submitted</th><th>Decision</th></tr>
+                <tr><th>Customer</th><th>Username</th><th>Contact</th><th>Address</th><th>Government ID</th><th>Submitted</th><th>Decision</th></tr>
             </thead>
             <tbody>
-                <?php if (!$accounts): ?><tr><td colspan="6" class="empty-row">No customer accounts are waiting for verification.</td></tr><?php endif; ?>
+                <?php if (!$accounts): ?><tr><td colspan="7" class="empty-row">No customer accounts are waiting for verification.</td></tr><?php endif; ?>
                 <?php foreach ($accounts as $account): ?>
+                    <?php $identityAvailable = customerIdentityDocumentPath((string)($account['identity_document_path'] ?? '')) !== null; ?>
                     <tr>
                         <td><strong><?= htmlspecialchars($account['full_name']) ?></strong><br><small><?= htmlspecialchars($account['customer_code']) ?></small></td>
                         <td><?= htmlspecialchars($account['username']) ?></td>
                         <td><?= htmlspecialchars($account['email'] ?? '') ?><br><small><?= htmlspecialchars($account['phone'] ?? '') ?></small></td>
                         <td><?= htmlspecialchars(implode(', ', array_filter([$account['address'], $account['city'], $account['province']]))) ?></td>
+                        <td><?php if ($identityAvailable): ?><a class="table-action" target="_blank" rel="noopener" href="customer_identity_document.php?user_id=<?= (int)$account['user_id'] ?>">View ID image</a><?php else: ?><span class="badge danger">Missing ID image</span><?php endif; ?></td>
                         <td><?= niceDate($account['created_at']) ?></td>
                         <td>
                             <div class="inline-actions">
                                 <form method="POST" onsubmit="return confirm('Approve this customer account?');">
                                     <input type="hidden" name="user_id" value="<?= (int)$account['user_id'] ?>">
-                                    <button class="table-action approve" name="decision" value="approve">Approve</button>
+                                    <label><input type="checkbox" name="identity_verified" value="1" required <?= $identityAvailable ? '' : 'disabled' ?>> I verified this ID</label>
+                                    <button class="table-action approve" name="decision" value="approve" <?= $identityAvailable ? '' : 'disabled title="A valid ID image is required"' ?>>Approve</button>
                                 </form>
                                 <form method="POST" onsubmit="return confirm('Reject this customer account? The customer will not be able to sign in.');">
                                     <input type="hidden" name="user_id" value="<?= (int)$account['user_id'] ?>">

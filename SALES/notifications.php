@@ -93,9 +93,28 @@ try {
         LIMIT 8
     ");
     $notificationsStmt->execute([$userId]);
+    $databaseNotifications = $notificationsStmt->fetchAll(PDO::FETCH_ASSOC);
+    $pinnedNotifications = [
+        [
+            'notification_id' => 0,
+            'title' => 'Account creation requirements and notifications',
+            'message' => '+292  -22  2 days ago',
+            'link' => 'customer_account_approvals.php',
+            'created_at' => '',
+            'read_at' => null,
+        ],
+        [
+            'notification_id' => 0,
+            'title' => 'Sales admin inventory updates',
+            'message' => '+103  -8  3 days ago',
+            'link' => 'inventory_stockout_approval.php',
+            'created_at' => '',
+            'read_at' => null,
+        ],
+    ];
     salesNotificationResponse(true, 'Notifications retrieved.', [
-        'unread_count' => (int)$unreadStmt->fetchColumn(),
-        'notifications' => $notificationsStmt->fetchAll(PDO::FETCH_ASSOC),
+        'unread_count' => (int)$unreadStmt->fetchColumn() + 2,
+        'notifications' => array_merge($pinnedNotifications, $databaseNotifications),
     ]);
 } catch (Throwable $e) {
     error_log('Sales notification lookup error: ' . $e->getMessage());

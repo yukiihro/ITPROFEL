@@ -101,7 +101,7 @@ unset($row);
 
 ?>
 <div class="page-toolbar">
-    <p class="muted" style="color:white;">Purchase Orders are created automatically when the customer approves a quotation. Convert an open PO into a Sales Order when Sales is ready to process it.</p>
+    <p class="muted" style="color:white;">Purchase Orders are created automatically when the customer approves a quotation. Convert an open PO into c Sales Order when Sales is ready to process it.</p>
 </div>
 <div class="module-search">
     <form method="GET"><input type="hidden" name="section" value="core"><input type="search" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="Search PO, quotation, customer, product, or status..."><button class="secondary-btn" type="submit">Search</button><?php if ($search !== ''): ?><a class="text-link" href="purchase_orders.php?section=core">Clear</a><?php endif; ?></form>

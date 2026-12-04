@@ -1,4 +1,4 @@
-USE team_sales;
+USE itprofel_3b;
 
 CREATE TABLE IF NOT EXISTS customer_payment_submissions (
     submission_id INT UNSIGNED NOT NULL AUTO_INCREMENT,

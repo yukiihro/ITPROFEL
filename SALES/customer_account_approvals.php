@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->beginTransaction();
             $stmt = $pdo->prepare("
                 SELECT u.user_id, u.customer_id, u.full_name, u.identity_document_path
-                FROM users u
+                FROM sal_users u
                 WHERE u.user_id = ? AND u.role = 'Customer' AND u.account_status = 'Pending'
                 FOR UPDATE
             ");

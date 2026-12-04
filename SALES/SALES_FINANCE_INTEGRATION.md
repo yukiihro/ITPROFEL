@@ -25,7 +25,7 @@ while Finance is open, so Sales staff do not need to send invoices manually.
 environment variables:
 
 - `SALES_DB_HOST` (default `localhost`)
-- `SALES_DB_NAME` (default `team_sales`)
+- `SALES_DB_NAME` (default `itprofel_3b`)
 - `SALES_DB_USER` (default `root`)
 - `SALES_DB_PASSWORD` (default empty)
 

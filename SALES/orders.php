@@ -52,7 +52,7 @@ $rows = $st->fetchAll();
             </thead>
             <tbody>
                 <?php if (!$rows): ?><tr class="empty-row">
-                        <td colspan="9">No sales orders yet. Create one from a Purchase Order.</td>
+                        <td colspan="9">No sales orders yet. Create one from c Purchase Order.</td>
                     </tr><?php endif; ?>
                 <?php foreach ($rows as $r): ?>
                     <tr>

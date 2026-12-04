@@ -11,7 +11,7 @@ if (!$userId || $userId < 1) {
 }
 
 $pdo = getDB();
-$stmt = $pdo->prepare("SELECT identity_document_path FROM users WHERE user_id = ? AND role = 'Customer'");
+$stmt = $pdo->prepare("SELECT identity_document_path FROM sal_users WHERE user_id = ? AND role = 'Customer'");
 $stmt->execute([(int)$userId]);
 $storedPath = $stmt->fetchColumn();
 $path = is_string($storedPath) ? customerIdentityDocumentPath($storedPath) : null;

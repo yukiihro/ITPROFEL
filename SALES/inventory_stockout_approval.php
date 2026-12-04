@@ -16,7 +16,7 @@ $stockRequestProducts = [];
 try {
     $stockRequestProducts = getInventoryFinishedGoods();
 } catch (Throwable $e) {
-    $error = 'Could not load active finished goods from Inventory API: ' . $e->getMessage();
+    $error = 'Could not load active finished goods from Inventory: ' . $e->getMessage();
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['type'] ?? '') === 'specific_stock_request') {

@@ -108,17 +108,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'toggle_status') {
         $id = (int) ($_POST['id'] ?? 0);
-        $stmt = $pdo->prepare("UPDATE customers SET status = IF(status = 'Active', 'Inactive', 'Active') WHERE cus_id = ?");
-        $stmt->execute([$id]);
-        if ($stmt->rowCount()) {
-            $now = $pdo->prepare('SELECT customer_code, status FROM customers WHERE cus_id = ?');
-            $now->execute([$id]);
-            $row = $now->fetch();
-            logActivity($pdo, $row['status'] === 'Active' ? 'Activate' : 'Deactivate', 'Customer', ($row['status'] === 'Active' ? 'Activated ' : 'Deactivated ') . $row['customer_code'], $id);
-            header('Location: admin_customers.php?status=' . ($row['status'] === 'Active' ? 'activated' : 'deactivated'));
-            exit;
+        $customerStmt = $pdo->prepare("SELECT c.status, COALESCE(SUM(GREATEST(i.total_amount-i.amount_paid,0)),0) AS outstanding
+            FROM customers c
+            LEFT JOIN sales_orders o ON o.customer_id=c.cus_id
+            LEFT JOIN sales_invoices i ON i.order_id=o.so_id
+            WHERE c.cus_id=? GROUP BY c.cus_id,c.status");
+        $customerStmt->execute([$id]);
+        $customer = $customerStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$customer) {
+            $error = 'Customer not found.';
+        } elseif ($customer['status'] === 'Active' && (float)$customer['outstanding'] > 0.009) {
+            $error = 'This customer cannot be deactivated because they have an outstanding balance.';
+        } else {
+            $stmt = $pdo->prepare("UPDATE customers SET status = IF(status = 'Active', 'Inactive', 'Active') WHERE cus_id = ?");
+            $stmt->execute([$id]);
+            if ($stmt->rowCount()) {
+                $now = $pdo->prepare('SELECT customer_code, status FROM customers WHERE cus_id = ?');
+                $now->execute([$id]);
+                $row = $now->fetch();
+                logActivity($pdo, $row['status'] === 'Active' ? 'Activate' : 'Deactivate', 'Customer', ($row['status'] === 'Active' ? 'Activated ' : 'Deactivated ') . $row['customer_code'], $id);
+                header('Location: admin_customers.php?status=' . ($row['status'] === 'Active' ? 'activated' : 'deactivated'));
+                exit;
+            }
+            $error = 'Customer status was not changed.';
         }
-        $error = 'Customer not found.';
     }
 }
 
@@ -161,6 +174,8 @@ $statusMsg = ['activated' => 'Customer activated.', 'deactivated' => 'Customer d
     <?php if (!$customers): ?><tr class="empty-row"><td colspan="6">No customers yet. Add your first customer above.</td></tr><?php endif; ?>
     <?php foreach ($customers as $c):
         $isActive = $c['status'] === 'Active';
+        $hasBalance = (float)$c['outstanding'] > 0.009;
+        $cannotDeactivate = $isActive && $hasBalance;
     ?>
         <tr>
             <td><b><?= htmlspecialchars($c['customer_code']) ?></b></td>
@@ -184,10 +199,10 @@ $statusMsg = ['activated' => 'Customer activated.', 'deactivated' => 'Customer d
                         data-phone="<?= htmlspecialchars($c['phone'] ?? '', ENT_QUOTES) ?>"
                         data-email="<?= htmlspecialchars($c['email'] ?? '', ENT_QUOTES) ?>"
                         data-address="<?= htmlspecialchars($c['address'] ?? '', ENT_QUOTES) ?>">Edit</button>
-                    <form method="POST" onsubmit="return confirm('<?= $isActive ? 'Deactivate' : 'Activate' ?> this customer?');">
+                    <form method="POST" onsubmit="<?= $cannotDeactivate ? 'return false;' : "return confirm('" . ($isActive ? 'Deactivate' : 'Activate') . " this customer?');" ?>">
                         <input type="hidden" name="action" value="toggle_status">
                         <input type="hidden" name="id" value="<?= (int) $c['cus_id'] ?>">
-                        <button type="submit" class="table-action <?= $isActive ? 'reject' : 'approve' ?>"><?= $isActive ? 'Deactivate' : 'Activate' ?></button>
+                        <button type="submit" class="table-action <?= $isActive ? 'reject' : 'approve' ?>" <?= $cannotDeactivate ? 'disabled title="Cannot deactivate a customer with an outstanding balance."' : '' ?>><?= $isActive ? 'Deactivate' : 'Activate' ?></button>
                     </form>
                 </div>
             </td>
@@ -261,11 +276,11 @@ $statusMsg = ['activated' => 'Customer activated.', 'deactivated' => 'Customer d
 
 <!-- Customer Balance -->
 <div class="modal-backdrop" id="balanceModal" aria-hidden="true">
-    <div class="profile-modal entry-modal" role="dialog" aria-modal="true" aria-labelledby="balanceTitle">
+    <div class="profile-modal entry-modal customer-balance-modal" role="dialog" aria-modal="true" aria-labelledby="balanceTitle">
         <button class="modal-close" type="button" aria-label="Close" data-close-modal>×</button>
         <p class="eyebrow" id="balanceCode">CUSTOMER BALANCE</p>
         <h2 id="balanceTitle">Customer Balance</h2>
-        <table style="width:100%;margin-top:10px">
+        <table class="meta customer-balance-summary" style="width:100%;margin-top:18px">
             <tbody>
                 <tr><td>Total Billed</td><td style="text-align:right"><b id="balBilled"></b></td></tr>
                 <tr><td>Total Paid</td><td style="text-align:right"><b id="balPaid"></b></td></tr>

@@ -636,6 +636,64 @@ label {
   border-radius: 16px !important;
   box-shadow: 0 25px 70px rgba(15, 23, 42, 0.22) !important;
 }
+.customer-balance-modal {
+  width: min(520px, calc(100vw - 32px)) !important;
+  max-height: calc(100vh - 32px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 26px 28px 22px !important;
+}
+.customer-balance-modal .eyebrow {
+  margin: 0 44px 4px 0;
+}
+.customer-balance-modal h2 {
+  margin: 0 44px 0 0 !important;
+  font-size: 26px !important;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.customer-balance-summary {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-top: 18px;
+}
+.customer-balance-summary tr {
+  border-bottom: 1px solid var(--ui-line);
+}
+.customer-balance-summary tr:last-child {
+  border-bottom: 0;
+}
+.customer-balance-summary td {
+  width: 50%;
+  padding: 16px 0 !important;
+  border: 0 !important;
+  background: #fff !important;
+  vertical-align: middle;
+}
+.customer-balance-summary td:last-child {
+  text-align: right;
+}
+.customer-balance-summary td:first-child {
+  color: var(--ui-muted);
+}
+.customer-balance-summary td b,
+.customer-balance-summary td .badge {
+  white-space: nowrap;
+}
+.customer-balance-modal .modal-actions {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-line);
+}
+@media (max-width: 540px) {
+  .customer-balance-modal {
+    padding: 22px 18px 18px !important;
+  }
+  .customer-balance-summary td {
+    padding: 14px 0 !important;
+  }
+}
 .modal-head h2,
 .profile-modal h2,
 .quotation-modal h2 {

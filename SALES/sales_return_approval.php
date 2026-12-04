@@ -8,6 +8,25 @@ $pdo = getDB();
 $error = '';
 $notice = '';
 
+if (isset($_GET['photo'])) {
+    $returnId = (int)$_GET['photo'];
+    $photoStmt = $pdo->prepare("SELECT damage_photo, damage_photo_mime FROM sales_returns WHERE ret_id=?");
+    $photoStmt->execute([$returnId]);
+    $photo = $photoStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$photo || empty($photo['damage_photo']) || empty($photo['damage_photo_mime'])) {
+        http_response_code(404);
+        exit('Damage photo not found.');
+    }
+
+    header('Content-Type: ' . $photo['damage_photo_mime']);
+    header('Content-Length: ' . strlen((string)$photo['damage_photo']));
+    header('Content-Disposition: inline; filename="sales-return-' . $returnId . '"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-store, max-age=0');
+    echo $photo['damage_photo'];
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['type'] ?? '') === 'return_sync') {
     $syncResult = sendApprovedSalesReturnToInventory($pdo, (int)($_POST['id'] ?? 0), $_FILES['damage_photo'] ?? null);
     if ($syncResult['ok']) $notice = $syncResult['message'];
@@ -84,7 +103,7 @@ $totalPages = max(1, (int)ceil($total / $perPage));
 $page = min($page, $totalPages);
 $offset = ($page - 1) * $perPage;
 
-$rows = $pdo->prepare("SELECT r.ret_id,r.return_no,r.return_date,r.reason,r.return_quantity,r.total_amount,r.admin_status,o.order_no,o.product_code,c.customer_name FROM sales_returns r JOIN sales_orders o ON o.so_id = r.order_id JOIN customers c ON c.cus_id = o.customer_id WHERE r.admin_status = 'Pending' ORDER BY r.ret_id DESC LIMIT ? OFFSET ?");
+$rows = $pdo->prepare("SELECT r.ret_id,r.return_no,r.return_date,r.reason,r.return_quantity,r.total_amount,r.admin_status,r.damage_photo_mime,o.order_no,o.product_code,c.customer_name FROM sales_returns r JOIN sales_orders o ON o.so_id = r.order_id JOIN customers c ON c.cus_id = o.customer_id WHERE r.admin_status = 'Pending' ORDER BY r.ret_id DESC LIMIT ? OFFSET ?");
 $rows->bindValue(1, $perPage, PDO::PARAM_INT);
 $rows->bindValue(2, $offset, PDO::PARAM_INT);
 $rows->execute();
@@ -115,6 +134,7 @@ include __DIR__ . '/includes/header.php';
                     <th>Transaction Date</th>
                     <th>Reason</th>
                     <th>Product / Qty.</th>
+                    <th>Damage Photo</th>
                     <th>Total</th>
                     <th>Status</th>
                     <th>Action</th>
@@ -122,7 +142,7 @@ include __DIR__ . '/includes/header.php';
             </thead>
             <tbody>
                 <?php if (!$returns): ?>
-                    <tr><td colspan="9" class="empty-row">No pending sales return approvals.</td></tr>
+                    <tr><td colspan="10" class="empty-row">No pending sales return approvals.</td></tr>
                 <?php endif; ?>
                 <?php foreach ($returns as $row): ?>
                     <tr>
@@ -132,6 +152,15 @@ include __DIR__ . '/includes/header.php';
                         <td><?= niceDate($row['return_date']) ?></td>
                         <td><?= htmlspecialchars($row['reason']) ?></td>
                         <td><?= htmlspecialchars((string)$row['product_code']) ?> × <?= (int)($row['return_quantity'] ?? 1) ?></td>
+                        <td>
+                            <?php if (!empty($row['damage_photo_mime'])): ?>
+                                <a href="sales_return_approval.php?photo=<?= (int)$row['ret_id'] ?>" target="_blank" rel="noopener">
+                                    <img src="sales_return_approval.php?photo=<?= (int)$row['ret_id'] ?>" alt="Damage photo for <?= htmlspecialchars($row['return_no']) ?>" style="width:72px;height:72px;object-fit:cover;border-radius:6px;">
+                                </a>
+                            <?php else: ?>
+                                <span class="muted">No photo</span>
+                            <?php endif; ?>
+                        </td>
                         <td><?= peso((float)($row['total_amount'] ?? 0)) ?></td>
                         <td><span class="badge warning"><?= htmlspecialchars($row['admin_status']) ?></span></td>
                         <td>

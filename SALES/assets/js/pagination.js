@@ -60,6 +60,13 @@
                 row.style.display = (i >= (page - 1) * PER_PAGE && i < page * PER_PAGE) ? '' : 'none';
             });
 
+            if (pages <= 1) {
+                nav.hidden = true;
+                nav.innerHTML = '';
+                return;
+            }
+
+            nav.hidden = false;
             nav.innerHTML = '';
             nav.style.display = 'flex';
 

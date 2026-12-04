@@ -48,7 +48,7 @@ if (($isSalesAdmin || $isSalesStaff) && empty($_SESSION['csrf_token'])) {
     <title><?= htmlspecialchars($pageTitle) ?> | Team Sales</title>
     <link rel="stylesheet" href="assets/css/style.css">
     <link rel="stylesheet" href="assets/css/formal_override.css?v=20261008">
-    <link rel="stylesheet" href="assets/css/redesign.css?v=20261110">
+    <link rel="stylesheet" href="assets/css/redesign.css?v=20261203-sales">
     <link rel="icon" href="assets/img/logo.png">
 </head>
 

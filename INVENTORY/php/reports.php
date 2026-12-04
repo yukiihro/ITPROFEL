@@ -159,7 +159,7 @@ if ($type === "monthly_summary") {
       FROM stock_in si JOIN items i ON i.id=si.item_id
       UNION ALL
       SELECT DATE(sr.received_at) date,CONCAT(sr.return_number,'-',sri.id) number,sri.item_id,sri.warehouse_id,sri.accepted_quantity quantity,i.unit,'Sales Return' supplier,sr.return_number reference_number
-      FROM sales_return_items sri JOIN sales_returns sr ON sr.id=sri.sales_return_id JOIN items i ON i.id=sri.item_id
+      FROM sales_return_items sri JOIN inv_sales_returns sr ON sr.id=sri.sales_return_id JOIN items i ON i.id=sri.item_id
       WHERE sri.accepted_quantity>0 AND sri.warehouse_id IS NOT NULL
     ) sr_rows JOIN items i ON i.id=sr_rows.item_id JOIN warehouses w ON w.id=sr_rows.warehouse_id WHERE 1=1";
     $dateField = "sr_rows.date";
@@ -250,7 +250,7 @@ if ($type === "monthly_summary") {
     $title = "Low Stock Report";
     $cols = [['key' => 'item_name', 'label' => 'Item'], ['key' => 'item_type', 'label' => 'Type'], ['key' => 'size', 'label' => 'Size'], ['key' => 'warehouse_name', 'label' => 'Warehouse'], ['key' => 'current_stock', 'label' => 'Current Stock'], ['key' => 'reorder_level', 'label' => 'Reorder Level'], ['key' => 'status', 'label' => 'Status']];
   } else {
-    $sql = "SELECT sm.date,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,sm.movement_type,sm.quantity,COALESCE(NULLIF(sm.unit,''),i.unit) unit,sm.reference_number,u.username,sm.remarks FROM stock_movements sm JOIN items i ON i.id=sm.item_id JOIN warehouses w ON w.id=sm.warehouse_id LEFT JOIN users u ON u.id=sm.user_id WHERE 1=1";
+    $sql = "SELECT sm.date,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,sm.movement_type,sm.quantity,COALESCE(NULLIF(sm.unit,''),i.unit) unit,sm.reference_number,u.username,sm.remarks FROM stock_movements sm JOIN items i ON i.id=sm.item_id JOIN warehouses w ON w.id=sm.warehouse_id LEFT JOIN inv_users u ON u.id=sm.user_id WHERE 1=1";
     $p = [];
     if ($from) {
       $sql .= " AND sm.date>=?";

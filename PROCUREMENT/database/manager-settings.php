@@ -68,7 +68,7 @@ try {
     if (!$schemaReady) {
         managerSendJson(409, [
             'success' => false,
-            'message' => 'Manager Settings table is missing. Run 01_create_manager_settings.sql in the uniprocur2 database first.',
+            'message' => 'Manager Settings table is missing. Run 01_create_manager_settings.sql in the itprofel_3b database first.',
         ]);
     }
 

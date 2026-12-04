@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'New password and confirmation do not match.';
     } else {
         $pdo = getDB();
-        $stmt = $pdo->prepare('SELECT password FROM users WHERE user_id = ? LIMIT 1');
+        $stmt = $pdo->prepare('SELECT password FROM sal_users WHERE user_id = ? LIMIT 1');
         $stmt->execute([$user['id'] ?? 0]);
         $dbUser = $stmt->fetch();
         $valid = $dbUser && password_verify($currentPassword, $dbUser['password']);
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$valid) {
             $error = 'Current password is incorrect.';
         } else {
-            $stmt = $pdo->prepare('UPDATE users SET password = ? WHERE user_id = ?');
+            $stmt = $pdo->prepare('UPDATE sal_users SET password = ? WHERE user_id = ?');
             $stmt->execute([password_hash($newPassword, PASSWORD_DEFAULT), $user['id'] ?? 0]);
             $success = 'Password changed successfully.';
         }

@@ -22,10 +22,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!preg_match('/^\d{1,10}(?:\.\d{1,2})?$/', $rawPrice)) {
                     throw new RuntimeException('Enter a valid price with up to two decimal places.');
                 }
-                $stmt = $pdo->prepare("UPDATE inventory SET unit_price=? WHERE inventory_id=? AND status='Active'");
+                $stmt = $pdo->prepare("UPDATE sal_inventory SET unit_price=? WHERE inventory_id=? AND status='Active'");
                 $stmt->execute([(float)$rawPrice, $inventoryId]);
                 if (!$stmt->rowCount()) {
-                    $exists = $pdo->prepare("SELECT 1 FROM inventory WHERE inventory_id=? AND status='Active'");
+                    $exists = $pdo->prepare("SELECT 1 FROM sal_inventory WHERE inventory_id=? AND status='Active'");
                     $exists->execute([$inventoryId]);
                     if (!$exists->fetchColumn()) throw new RuntimeException('Inventory item not found or inactive.');
                 }
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $rateQuery = $pdo->query("SELECT setting_value FROM sales_settings WHERE setting_key='shipping_rate_per_km' LIMIT 1");
 $shippingRatePerKm = $rateQuery->fetchColumn();
-$items = $pdo->query("SELECT inventory_id,product_code,product_name,brand,size,unit,stock_quantity,unit_price FROM inventory WHERE status='Active' ORDER BY product_name,size,product_code")->fetchAll();
+$items = $pdo->query("SELECT inventory_id,product_code,product_name,brand,size,unit,stock_quantity,unit_price FROM sal_inventory WHERE status='Active' ORDER BY product_name,size,product_code")->fetchAll();
 try {
     $sizesByCode = [];
     foreach (getInventoryFinishedGoods() as $product) {

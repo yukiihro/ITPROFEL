@@ -5,7 +5,7 @@ require_login();
 $action = $_REQUEST["action"] ?? "list";
 function stockin_rows($pdo)
 {
-  $s = $pdo->query("SELECT si.*,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,u.username FROM stock_in si JOIN items i ON i.id=si.item_id JOIN warehouses w ON w.id=si.warehouse_id LEFT JOIN users u ON u.id=si.user_id ORDER BY si.date DESC,si.id DESC");
+  $s = $pdo->query("SELECT si.*,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,u.username FROM stock_in si JOIN items i ON i.id=si.item_id JOIN warehouses w ON w.id=si.warehouse_id LEFT JOIN inv_users u ON u.id=si.user_id ORDER BY si.date DESC,si.id DESC");
   return $s->fetchAll();
 }
 if ($action === "list") json_response(["success" => true, "rows" => stockin_rows($pdo)]);

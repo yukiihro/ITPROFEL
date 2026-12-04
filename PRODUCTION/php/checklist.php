@@ -4,7 +4,7 @@ if(($_SESSION["role"]??"")==="production_supervisor")fail("The materials checkli
 $action=$_REQUEST["action"]??"list";
 
 function checklist_for($pdo,$orderId){
- $s=$pdo->prepare("SELECT ci.material_id,i.item_name material,ci.ready,bm.qty_per_unit*po.quantity qty,bm.unit FROM checklist_items ci JOIN items i ON i.id=ci.material_id JOIN production_orders po ON po.order_id=ci.order_id JOIN bill_of_materials bm ON bm.product_id=po.product_id AND bm.material_id=ci.material_id WHERE ci.order_id=? ORDER BY i.item_name");
+ $s=$pdo->prepare("SELECT ci.material_id,i.item_name material,ci.ready,bm.qty_per_unit*po.quantity qty,bm.unit FROM checklist_items ci JOIN prod_items i ON i.id=ci.material_id JOIN production_orders po ON po.order_id=ci.order_id JOIN bill_of_materials bm ON bm.product_id=po.product_id AND bm.material_id=ci.material_id WHERE ci.order_id=? ORDER BY i.item_name");
  $s->execute([$orderId]);$items=$s->fetchAll();$ready=0;$chk=order_material_check($pdo,$orderId);$short=0;
  foreach($items as &$i){
   $i["ready"]=(bool)$i["ready"];$i["qty_label"]=format_qty($i["qty"])." ".$i["unit"];if($i["ready"])$ready++;
@@ -36,7 +36,7 @@ if($action==="toggle"){
  $s=$pdo->prepare("SELECT 1 FROM checklist_items WHERE order_id=? AND material_id=?");$s->execute([$orderId,$materialId]);
  if(!$s->fetch())fail("Checklist row not found.",404);
  $pdo->prepare("UPDATE checklist_items SET ready=? WHERE order_id=? AND material_id=?")->execute([$ready,$orderId,$materialId]);
- $n=$pdo->prepare("SELECT item_name FROM items WHERE id=?");$n->execute([$materialId]);$name=$n->fetchColumn()?:"material";
+ $n=$pdo->prepare("SELECT item_name FROM prod_items WHERE id=?");$n->execute([$materialId]);$name=$n->fetchColumn()?:"material";
  log_activity($pdo,"marked $name ".($ready?"ready":"not ready")." for $orderId",$orderId);
  $sync=sync_order_stage_from_checklist($pdo,$orderId);
  $c=checklist_for($pdo,$orderId);

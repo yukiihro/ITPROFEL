@@ -5,7 +5,7 @@ require_login();
 $action = $_REQUEST["action"] ?? "list";
 function stockout_rows($pdo)
 {
-  $s = $pdo->query("SELECT so.*,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,u.username,r.requester_team,r.destination request_destination FROM stock_out so JOIN items i ON i.id=so.item_id JOIN warehouses w ON w.id=so.warehouse_id LEFT JOIN users u ON u.id=so.user_id LEFT JOIN requests r ON r.request_number=so.reference_number ORDER BY so.date DESC,so.id DESC");
+  $s = $pdo->query("SELECT so.*,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,u.username,r.requester_team,r.destination request_destination FROM stock_out so JOIN items i ON i.id=so.item_id JOIN warehouses w ON w.id=so.warehouse_id LEFT JOIN inv_users u ON u.id=so.user_id LEFT JOIN requests r ON r.request_number=so.reference_number ORDER BY so.date DESC,so.id DESC");
   $rows = $s->fetchAll();
   foreach ($rows as &$row) {
     if (trim((string)($row['destination'] ?? '')) === '') {

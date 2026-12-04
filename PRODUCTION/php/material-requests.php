@@ -7,7 +7,7 @@ function api_fail_code($e){return($e instanceof InventoryApiError&&$e->httpStatu
 
 if($action==="list"){
  sync_requests_from_inventory($pdo);
- $sql="SELECT mr.*,i.item_name material FROM material_requests mr JOIN items i ON i.id=mr.material_id WHERE 1=1";$a=[];
+ $sql="SELECT mr.*,i.item_name material FROM material_requests mr JOIN prod_items i ON i.id=mr.material_id WHERE 1=1";$a=[];
  if(!empty($_GET["order"])){$sql.=" AND mr.order_id=?";$a[]=$_GET["order"];}
  if(!empty($_GET["status"])){$sql.=" AND mr.status=?";$a[]=$_GET["status"];}
  $sql.=" ORDER BY mr.requested_at DESC,mr.request_id DESC";
@@ -21,7 +21,7 @@ if($action==="list"){
 }
 if($action==="incoming"){
  sync_requests_from_inventory($pdo);
- $s=$pdo->query("SELECT mr.request_id,mr.order_id,mr.material_id,mr.quantity,mr.qty_value,mr.approved_qty,mr.inventory_request_number,mr.priority,mr.requested_at,i.item_name material,r.request_number inv_ref,r.status inv_status,r.delivery_status FROM material_requests mr JOIN items i ON i.id=mr.material_id LEFT JOIN requests r ON r.request_number=mr.inventory_request_number WHERE mr.status='approved' ORDER BY mr.requested_at,mr.request_id");
+ $s=$pdo->query("SELECT mr.request_id,mr.order_id,mr.material_id,mr.quantity,mr.qty_value,mr.approved_qty,mr.inventory_request_number,mr.priority,mr.requested_at,i.item_name material,r.request_number inv_ref,r.status inv_status,r.delivery_status FROM material_requests mr JOIN prod_items i ON i.id=mr.material_id LEFT JOIN prod_requests r ON r.request_number=mr.inventory_request_number WHERE mr.status='approved' ORDER BY mr.requested_at,mr.request_id");
  $rows=$s->fetchAll();
  foreach($rows as &$r){$st=material_delivery_state($pdo,$r);$r["can_accept"]=$st["can_accept"];$r["delivery_note"]=$st["note"];unset($r["material_id"],$r["qty_value"],$r["inventory_request_number"]);}
  unset($r);
@@ -39,7 +39,7 @@ if($action==="debug"){
 
 function prepare_material_line($pdo,$map,$materialId,$qty){
  $materialId=$map[$materialId]??$materialId;
- $s=$pdo->prepare("SELECT item_name,unit FROM items WHERE id=? AND item_type='Raw Material' AND status='Active'");$s->execute([$materialId]);$material=$s->fetch();
+ $s=$pdo->prepare("SELECT item_name,unit FROM prod_items WHERE id=? AND item_type='Raw Material' AND status='Active'");$s->execute([$materialId]);$material=$s->fetch();
  if(!$material)fail("Material not found.",404);
  return [$materialId,$material,(int)ceil($qty-0.00001)];
 }
@@ -81,7 +81,7 @@ if($action==="create_multi"){
   if(!is_array($it))fail("The material list is not valid.");
   $mid=need_whole((string)($it["material_id"]??""),"Material",1);
   $mid=$map[$mid]??$mid;
-  $find=$pdo->prepare("SELECT item_name FROM items WHERE id=?");$find->execute([$mid]);$nm=$find->fetchColumn();
+  $find=$pdo->prepare("SELECT item_name FROM prod_items WHERE id=?");$find->execute([$mid]);$nm=$find->fetchColumn();
   if(isset($seen[$mid]))fail(($nm?:"A material")." is listed more than once — use one line per material.");
   $seen[$mid]=1;
   $qty=need_decimal((string)($it["quantity"]??""),($nm?:"Material")." quantity",0.01);
@@ -128,7 +128,7 @@ if($action==="set_status"){
   $pdo->commit();
  }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
  if($status==="issued"){
-  $nm=$pdo->prepare("SELECT item_name FROM items WHERE id=?");$nm->execute([$req["material_id"]]);
+  $nm=$pdo->prepare("SELECT item_name FROM prod_items WHERE id=?");$nm->execute([$req["material_id"]]);
   notify($pdo,"success","Received ".format_qty($accepted)." of ".($nm->fetchColumn()?:"material")." from Inventory for {$req['order_id']} — added to Materials inventory",$req["order_id"]);
  }
  if($status==="rejected")notify($pdo,"warning","Material request #{$req['request_id']} for {$req['order_id']} was ".($from==="pending"?"cancelled":"marked not received"),$req["order_id"]);

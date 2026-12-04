@@ -6,7 +6,7 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $host = "localhost";
 $username = "root";
 $password = "";
-$database = "uniprocur2";
+$database = "itprofel_3b";
 
 try {
 

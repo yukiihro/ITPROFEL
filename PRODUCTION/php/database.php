@@ -6,7 +6,7 @@ define("SHOE_SIZE_MIN",20);
 define("SHOE_SIZE_MAX",50);
 define("PRODUCTION_TEAM_EMAIL","team3production@gmail.com");
 
-$config=["host"=>"localhost","port"=>3306,"name"=>"team3production","user"=>"root","pass"=>"","timezone"=>"Asia/Manila","connect_timeout"=>8,
+$config=["host"=>"localhost","port"=>3306,"name"=>"itprofel_3b","user"=>"root","pass"=>"","timezone"=>"Asia/Manila","connect_timeout"=>8,
  "inventory_api_url"=>"http://localhost/ITPROFEL/INVENTORY/api",
  "inventory_api_key"=>(getenv("IMS_API_KEY")?:($_SERVER["IMS_API_KEY"]??($_SERVER["REDIRECT_IMS_API_KEY"]??"3410cdbf6b0b15b95af3a5da0f7451d36def8460cd0fb8cca87d5d18096decfd"))),
  "inventory_api_timeout"=>10,
@@ -44,7 +44,7 @@ try{
  $pdo->exec("SET SESSION innodb_lock_wait_timeout=15");
 }catch(PDOException $e){
  error_log("production: database connection failed: ".$e->getMessage());
- fail("Cannot reach the database. Check that MySQL is running on the host computer (and that Radmin VPN is connected), that the Inventory database was imported first, and then the production database file. Settings are in php/config.local.php.",503);
+ fail("Cannot reach the database. Check that MySQL is running on the host computer (and that Radmin VPN is connected) and that the centralized itprofel_3b database was imported. Settings are in php/config.local.php.",503);
 }
 
 set_exception_handler(function($e){
@@ -105,6 +105,6 @@ const STAGE_PROGRESS=["planning"=>10,"materials"=>33,"production"=>65,"quality_c
 const REQUEST_STATUS_LABEL=["pending"=>"Requested","approved"=>"Approved","issued"=>"Issued","rejected"=>"Rejected"];
 
 function actor_note(){return " (by ".($_SESSION["full_name"]??"production").") | Email: ".PRODUCTION_TEAM_EMAIL;}
-function notify($pdo,$type,$message,$orderId=null){$pdo->prepare("INSERT INTO notifications(type,message,order_id) VALUES(?,?,?)")->execute([$type,mb_substr($message,0,250),$orderId]);}
+function notify($pdo,$type,$message,$orderId=null){$pdo->prepare("INSERT INTO prod_notifications(type,message,order_id) VALUES(?,?,?)")->execute([$type,mb_substr($message,0,250),$orderId]);}
 function log_activity($pdo,$action,$orderId=null){$pdo->prepare("INSERT INTO activity_log(user_id,action,order_id) VALUES(?,?,?)")->execute([$_SESSION["user_id"]??null,mb_substr($action,0,250),$orderId]);}
 ?>

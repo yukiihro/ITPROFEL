@@ -11,7 +11,7 @@ function load_fg($pdo,$id){
 if($action==="list"){
  sync_requests_from_inventory($pdo);
  $rows=$pdo->query("SELECT fg.*,p.product_name product,po.shoe_size_cm FROM finished_goods fg JOIN products p ON p.product_id=fg.product_id LEFT JOIN production_orders po ON po.order_id=fg.order_id ORDER BY fg.fg_id DESC")->fetchAll();
- $inv=$pdo->prepare("SELECT r.request_number,r.delivery_status,ri.delivered_quantity,ri.accepted_quantity FROM requests r JOIN request_items ri ON ri.request_id=r.id JOIN items ii ON ii.id=ri.item_id JOIN products p ON LOWER(TRIM(p.product_name))=LOWER(TRIM(ii.item_name)) WHERE r.id=? AND p.product_id=? LIMIT 1");
+ $inv=$pdo->prepare("SELECT r.request_number,r.delivery_status,ri.delivered_quantity,ri.accepted_quantity FROM prod_requests r JOIN prod_request_items ri ON ri.request_id=r.id JOIN prod_items ii ON ii.id=ri.item_id JOIN products p ON LOWER(TRIM(p.product_name))=LOWER(TRIM(ii.item_name)) WHERE r.id=? AND p.product_id=? LIMIT 1");
  foreach($rows as &$r){
   $r["size_label"]=size_label($r["shoe_size_cm"]);
   $sz=($r["status"]==="ready")?inventory_item_for_size($pdo,$r["product"],$r["shoe_size_cm"]):null;if($sz)$r["item_code"]=$sz["item_code"];

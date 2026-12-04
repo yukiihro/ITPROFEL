@@ -6,7 +6,7 @@ $item = (int)($_GET["item_id"] ?? 0);
 $wh = (int)($_GET["warehouse_id"] ?? 0);
 $from = $_GET["date_from"] ?? "";
 $to = $_GET["date_to"] ?? "";
-$sql = "SELECT sm.id,sm.item_id,sm.warehouse_id,sm.date,sm.reference_number,sm.movement_type,sm.quantity,sm.remarks,u.username,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name FROM stock_movements sm JOIN items i ON i.id=sm.item_id JOIN warehouses w ON w.id=sm.warehouse_id LEFT JOIN users u ON u.id=sm.user_id WHERE 1=1";
+$sql = "SELECT sm.id,sm.item_id,sm.warehouse_id,sm.date,sm.reference_number,sm.movement_type,sm.quantity,sm.remarks,u.username,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name FROM stock_movements sm JOIN items i ON i.id=sm.item_id JOIN warehouses w ON w.id=sm.warehouse_id LEFT JOIN inv_users u ON u.id=sm.user_id WHERE 1=1";
 $p = [];
 if ($item) {
   $sql .= " AND sm.item_id=?";

@@ -373,11 +373,11 @@ try {
         }
         // Resolve-or-create the supplier exactly like Finance's own payables flow.
         $supName = trim((string)$fields['supplier']);
-        $selSup=$pdo->prepare('SELECT supplier_id FROM suppliers WHERE supplier_name = ? LIMIT 1');
+        $selSup=$pdo->prepare('SELECT supplier_id FROM fin_suppliers WHERE supplier_name = ? LIMIT 1');
         $selSup->execute([$supName]);
         $supId=(int)($selSup->fetchColumn() ?: 0);
         if ($supId === 0) {
-            $newSup=$pdo->prepare('INSERT INTO suppliers (supplier_name) VALUES (?)');
+            $newSup=$pdo->prepare('INSERT INTO fin_suppliers (supplier_name) VALUES (?)');
             $newSup->execute([$supName]);
             $supId=(int)$pdo->lastInsertId();
         }
@@ -429,7 +429,7 @@ try {
 } catch(DomainException $e) { apReply(409,['ok'=>false,'message'=>$e->getMessage()]); }
   catch(PDOException $e) {
     error_log('Finance AP invoice bridge DB: '.$e->getMessage());
-    apReply(503,['ok'=>false,'message'=>'Finance inbox table unavailable. Import the included FINANCE_AP_INBOX_MIGRATION.sql in finance_hr first.']);
+    apReply(503,['ok'=>false,'message'=>'Finance inbox table unavailable. Import the included FINANCE_AP_INBOX_MIGRATION.sql in itprofel_3b first.']);
 } catch(Throwable $e) {
     error_log('Finance AP invoice bridge: '.$e->getMessage());
     apReply(503,['ok'=>false,'message'=>'Finance invoice inbox unavailable: '.$e->getMessage()]);

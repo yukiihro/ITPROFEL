@@ -21,9 +21,9 @@ $activityStmt = $pdo->prepare("
                 )
            END AS user_name
     FROM activity_logs a
-    LEFT JOIN users u ON u.user_id = a.user_id
-    LEFT JOIN finance_hr.accounts shared_account ON shared_account.account_id = a.user_id
-    LEFT JOIN finance_hr.employees shared_employee ON shared_employee.employee_id = shared_account.employee_id
+    LEFT JOIN sal_users u ON u.user_id = a.user_id
+    LEFT JOIN itprofel_3b.accounts shared_account ON shared_account.account_id = a.user_id
+    LEFT JOIN itprofel_3b.employees shared_employee ON shared_employee.employee_id = shared_account.employee_id
     ORDER BY a.created_at DESC, a.log_id DESC
     LIMIT :limit OFFSET :offset
 ");

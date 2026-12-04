@@ -11,7 +11,7 @@ if(!$local&&(!current_user()||($_SESSION["role"]??"")!=="production_supervisor")
  echo "<!doctype html><meta charset=utf-8><p style='font-family:Arial;margin:30px'>Sign in to the Production system as a <b>supervisor</b> first, then open this page again (or open it on the host computer itself).</p>";exit;
 }
 global $config;
-$invDb=(string)($config["inventory_db_name"]??"inventory_system");
+$invDb=(string)($config["inventory_db_name"]??"itprofel_3b");
 $invUser=(string)($config["inventory_db_user"]??$config["user"]);
 $invPass=(string)($config["inventory_db_pass"]??$config["pass"]);
 $invHost=(string)($config["inventory_db_host"]??$config["host"]);

@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'convert') {
         $poId = (int) ($_POST['po_id'] ?? 0);
-        $stmt = $pdo->prepare("SELECT * FROM purchase_orders WHERE po_id = ? AND status = 'Open'");
+        $stmt = $pdo->prepare("SELECT * FROM sal_purchase_orders WHERE po_id = ? AND status = 'Open'");
         $stmt->execute([$poId]);
         $po = $stmt->fetch();
 
@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'Sales Order ' . $orderNo . ' for ' . $customerName . ' (' . $po['product_code'] . ' · Size ' . ($po['size'] ?? '') . ' × ' . (int)$po['quantity'] . ') is awaiting review.',
                     'sales_order_approval.php'
                 );
-                $pdo->prepare("UPDATE purchase_orders SET status='Converted', converted_order_no=?, converted_at=NOW() WHERE po_id=?")
+                $pdo->prepare("UPDATE sal_purchase_orders SET status='Converted', converted_order_no=?, converted_at=NOW() WHERE po_id=?")
                     ->execute([$orderNo, $poId]);
                 $pdo->commit();
                 logActivity($pdo, 'Create', 'Sales Order', 'Created ' . $orderNo . ' from ' . $po['po_no'], null);
@@ -79,7 +79,7 @@ $pageTitle = 'Purchase Orders';
 include __DIR__ . '/includes/header.php';
 
 $search = trim($_GET['search'] ?? '');
-$sql = "SELECT po.*, q.quotation_no, c.customer_name AS customer_name FROM purchase_orders po JOIN sales_quotations q ON q.sq_id = po.quotation_id JOIN customers c ON c.cus_id = po.customer_id";
+$sql = "SELECT po.*, q.quotation_no, c.customer_name AS customer_name FROM sal_purchase_orders po JOIN sales_quotations q ON q.sq_id = po.quotation_id JOIN customers c ON c.cus_id = po.customer_id";
 $params = [];
 if ($search !== '') {
     $sql .= ' WHERE po.po_no LIKE ? OR q.quotation_no LIKE ? OR c.customer_name LIKE ? OR po.product_code LIKE ? OR po.status LIKE ?';

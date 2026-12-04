@@ -64,10 +64,10 @@ foreach ($items as $idx => $item) {
 $savedFiles = [];
 try {
     $pdo->beginTransaction();
-    $dupe = $pdo->prepare("SELECT id FROM sales_returns WHERE return_number=? LIMIT 1");
+    $dupe = $pdo->prepare("SELECT id FROM inv_sales_returns WHERE return_number=? LIMIT 1");
     $dupe->execute([$returnNumber]);
     if ($dupe->fetch()) throw new Exception("This Sales Return Number has already been submitted.");
-    $st = $pdo->prepare("INSERT INTO sales_returns(return_number,sales_reference,return_date,source_team,status,remarks) VALUES(?,?,?,'Sales','Pending',?)");
+    $st = $pdo->prepare("INSERT INTO inv_sales_returns(return_number,sales_reference,return_date,source_team,status,remarks) VALUES(?,?,?,'Sales','Pending',?)");
     $st->execute([$returnNumber,$salesReference,$returnDate,$remarks]);
     $returnId = (int)$pdo->lastInsertId();
     foreach ($clean as $i => $line) {

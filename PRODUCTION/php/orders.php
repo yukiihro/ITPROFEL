@@ -32,10 +32,10 @@ if($action==="create"){
   $eta=$days.($days===1?" day":" days");
  }else $eta=null;
  $priority=need_choice(post_value("priority","normal"),"Priority",["normal","urgent"]);
- $s=$pdo->prepare("SELECT p.*,i.status item_status FROM products p LEFT JOIN items i ON i.id=p.item_id WHERE p.product_id=?");$s->execute([$productId]);$product=$s->fetch();
+ $s=$pdo->prepare("SELECT p.*,i.status item_status FROM products p LEFT JOIN prod_items i ON i.id=p.item_id WHERE p.product_id=?");$s->execute([$productId]);$product=$s->fetch();
  if(!$product)fail("Product not found.",404);
  if($product["item_status"]===null||strtolower((string)$product["item_status"])!=="active")fail("This product's finished-good item is not active in Inventory, so it can't be produced.",409);
- $b=$pdo->prepare("SELECT DISTINCT bm.material_id FROM bill_of_materials bm JOIN items i ON i.id=bm.material_id WHERE bm.product_id=?");$b->execute([$productId]);$mats=$b->fetchAll();
+ $b=$pdo->prepare("SELECT DISTINCT bm.material_id FROM bill_of_materials bm JOIN prod_items i ON i.id=bm.material_id WHERE bm.product_id=?");$b->execute([$productId]);$mats=$b->fetchAll();
  if(!$mats)fail("This product has no bill of materials (no raw materials in Inventory to build one from). Add raw materials in Inventory first.",409);
  $orderId=null;
  $pdo->beginTransaction();

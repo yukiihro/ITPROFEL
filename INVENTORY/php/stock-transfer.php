@@ -60,7 +60,7 @@ function transfer_rows(PDO $pdo): array
         FROM stock_transfers st
         JOIN warehouses f ON f.id=st.from_warehouse
         JOIN warehouses t ON t.id=st.to_warehouse
-        LEFT JOIN users u ON u.id=st.user_id
+        LEFT JOIN inv_users u ON u.id=st.user_id
         ORDER BY st.date DESC,st.id DESC");
     $out = [];
     foreach ($q->fetchAll() as $r) {

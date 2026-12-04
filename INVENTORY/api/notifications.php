@@ -3,7 +3,7 @@ require_once "_bootstrap.php";
 api_method(["GET"]);
 $team = api_auth();
 
-$userQuery = $pdo->query("SELECT id FROM users");
+$userQuery = $pdo->query("SELECT id FROM inv_users");
 $userIds = [];
 
 foreach ($userQuery->fetchAll(PDO::FETCH_COLUMN) as $userId) {

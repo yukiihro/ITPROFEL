@@ -4,7 +4,7 @@ sync_requests_from_inventory($pdo);
 
 const TX_REQ_TONE=["pending"=>"neutral","approved"=>"info","issued"=>"success","rejected"=>"reject"];
 $tx=[];
-foreach($pdo->query("SELECT mr.request_id,mr.order_id,mr.quantity,mr.status,mr.requested_at,mr.issued_at,i.item_name material FROM material_requests mr JOIN items i ON i.id=mr.material_id")->fetchAll() as $r)
+foreach($pdo->query("SELECT mr.request_id,mr.order_id,mr.quantity,mr.status,mr.requested_at,mr.issued_at,i.item_name material FROM material_requests mr JOIN prod_items i ON i.id=mr.material_id")->fetchAll() as $r)
  $tx[]=["type"=>"material_request","type_label"=>"Material request","reference"=>"MR-".$r["request_id"],"order_id"=>$r["order_id"],"details"=>$r["quantity"]." of ".$r["material"],"status_label"=>REQUEST_STATUS_LABEL[$r["status"]],"tone"=>TX_REQ_TONE[$r["status"]],"at"=>$r["issued_at"]?:$r["requested_at"]];
 foreach($pdo->query("SELECT qc.qc_id,qc.order_id,qc.produced_qty,qc.accepted_qty,qc.rejected_qty,qc.reviewed_at,p.product_name product FROM quality_checks qc JOIN production_orders po ON po.order_id=qc.order_id JOIN products p ON p.product_id=po.product_id WHERE qc.status='reviewed'")->fetchAll() as $r)
  $tx[]=["type"=>"quality_check","type_label"=>"Quality check","reference"=>"QC-".$r["qc_id"],"order_id"=>$r["order_id"],"details"=>$r["product"].": ".$r["accepted_qty"]." accepted / ".$r["rejected_qty"]." rejected of ".$r["produced_qty"],"status_label"=>"Reviewed","tone"=>"done","at"=>$r["reviewed_at"]];

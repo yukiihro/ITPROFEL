@@ -12,7 +12,7 @@ $pageTitle = 'Sales Orders';
 include __DIR__ . '/includes/header.php';
 
 $search = trim($_GET['search'] ?? '');
-$sql = 'SELECT o.*, c.customer_name AS customer_name, (SELECT d.delivery_no FROM deliveries d WHERE d.order_id = o.so_id LIMIT 1) AS delivery_no, (SELECT i.invoice_no FROM sales_invoices i WHERE i.order_id = o.so_id LIMIT 1) AS invoice_no FROM sales_orders o JOIN customers c ON c.cus_id = o.customer_id';
+$sql = 'SELECT o.*, c.customer_name AS customer_name, (SELECT d.delivery_no FROM sal_deliveries d WHERE d.order_id = o.so_id LIMIT 1) AS delivery_no, (SELECT i.invoice_no FROM sales_invoices i WHERE i.order_id = o.so_id LIMIT 1) AS invoice_no FROM sales_orders o JOIN customers c ON c.cus_id = o.customer_id';
 $params = [];
 if ($search !== '') {
     $sql .= ' WHERE o.order_no LIKE ? OR c.customer_name LIKE ? OR o.product_code LIKE ? OR o.status LIKE ?';

@@ -76,9 +76,9 @@ if ($selectedCustomerId) {
                    GROUP_CONCAT(DISTINCT col.collection_no ORDER BY col.col_id SEPARATOR ', ') collection_nos
             FROM customers c
             LEFT JOIN sales_quotations q ON q.customer_id=c.cus_id
-            LEFT JOIN purchase_orders po ON po.quotation_id=q.sq_id
+            LEFT JOIN sal_purchase_orders po ON po.quotation_id=q.sq_id
             LEFT JOIN sales_orders o ON o.customer_id=c.cus_id AND (o.quotation_id=q.sq_id OR q.sq_id IS NULL)
-            LEFT JOIN deliveries d ON d.order_id=o.so_id
+            LEFT JOIN sal_deliveries d ON d.order_id=o.so_id
             LEFT JOIN sales_invoices i ON i.order_id=o.so_id
             LEFT JOIN collections col ON col.invoice_id=i.inv_id
             WHERE c.cus_id=?

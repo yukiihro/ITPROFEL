@@ -11,9 +11,9 @@ require_once __DIR__ . '/procurement_db_connection.php';
 try {
     $rows = $conn->query(
         "SELECT a.employee_id, LOWER(a.username) AS email, LOWER(a.position) AS role
-           FROM finance_hr.accounts a
-           JOIN finance_hr.employees e ON e.employee_id=a.employee_id
-           JOIN finance_hr.departments d ON d.department_id=e.department
+           FROM itprofel_3b.accounts a
+           JOIN itprofel_3b.employees e ON e.employee_id=a.employee_id
+           JOIN itprofel_3b.departments d ON d.department_id=e.department
           WHERE LOWER(d.department_name)='procurement'
             AND LOWER(a.position) IN ('buyer','manager')
             AND LOWER(a.status)='active'

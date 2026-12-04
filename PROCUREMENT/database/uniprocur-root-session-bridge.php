@@ -40,9 +40,9 @@ function uniprocurSyncRootIdentity(?array $rootUser): void {
         $hr = $conn->prepare(
             'SELECT a.account_id, a.employee_id, a.username, a.position, a.status, '
             . 'e.employment_status, d.department_name '
-            . 'FROM finance_hr.accounts a '
-            . 'INNER JOIN finance_hr.employees e ON e.employee_id=a.employee_id '
-            . 'INNER JOIN finance_hr.departments d ON d.department_id=e.department '
+            . 'FROM itprofel_3b.accounts a '
+            . 'INNER JOIN itprofel_3b.employees e ON e.employee_id=a.employee_id '
+            . 'INNER JOIN itprofel_3b.departments d ON d.department_id=e.department '
             . 'WHERE a.account_id=? LIMIT 1'
         );
         $hr->bind_param('i', $accountId);

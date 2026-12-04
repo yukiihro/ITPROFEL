@@ -11,7 +11,7 @@ if ($action === "list") {
    (sa.current_quantity+
     COALESCE((SELECT SUM(si2.quantity) FROM stock_in si2 WHERE si2.item_id=sa.item_id AND si2.warehouse_id=sa.warehouse_id AND si2.date=sa.date),0)-
     COALESCE((SELECT SUM(so2.quantity) FROM stock_out so2 WHERE so2.item_id=sa.item_id AND so2.warehouse_id=sa.warehouse_id AND so2.date=sa.date),0)) AS total_balance
-   FROM stock_adjustments sa JOIN items i ON i.id=sa.item_id JOIN warehouses w ON w.id=sa.warehouse_id LEFT JOIN users u ON u.id=sa.user_id
+   FROM stock_adjustments sa JOIN items i ON i.id=sa.item_id JOIN warehouses w ON w.id=sa.warehouse_id LEFT JOIN inv_users u ON u.id=sa.user_id
    ORDER BY sa.date DESC,sa.id DESC";
   json_response(["success" => true, "rows" => $pdo->query($sql)->fetchAll()]);
 }

@@ -9,7 +9,7 @@ function getSalesDB(): PDO
     if ($pdo instanceof PDO) return $pdo;
 
     $host = getenv('SALES_DB_HOST') ?: 'localhost';
-    $name = getenv('SALES_DB_NAME') ?: 'team_sales';
+    $name = getenv('SALES_DB_NAME') ?: 'itprofel_3b';
     $user = getenv('SALES_DB_USER') ?: 'root';
     $pass = getenv('SALES_DB_PASSWORD') ?: '';
 
@@ -53,10 +53,10 @@ function reconcileSalesToFinance(?int $salesInvoiceId = null): int
 
     $finance = db();
     $customerLookup = $finance->prepare(
-        'SELECT customer_id FROM customers WHERE customer_name = LEFT(?, 100) LIMIT 1'
+        'SELECT customer_id FROM fin_customers WHERE customer_name = LEFT(?, 100) LIMIT 1'
     );
     $customerInsert = $finance->prepare(
-        'INSERT INTO customers (customer_name, contact_info, address)
+        'INSERT INTO fin_customers (customer_name, contact_info, address)
          VALUES (LEFT(?, 100), ?, ?)'
     );
     $receivableLookup = $finance->prepare(

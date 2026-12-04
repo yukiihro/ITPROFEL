@@ -61,7 +61,7 @@ function add_material_stock($pdo,$itemId,$qty){
  $pdo->prepare("INSERT INTO production_material_stock(item_id,quantity) VALUES(?,?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)")->execute([$itemId,$qty]);
 }
 function raw_material_canonical_map($pdo){
- $rows=$pdo->query("SELECT id,item_name,status FROM items WHERE LOWER(item_type) LIKE '%raw%' ORDER BY id")->fetchAll();
+ $rows=$pdo->query("SELECT id,item_name,status FROM prod_items WHERE LOWER(item_type) LIKE '%raw%' ORDER BY id")->fetchAll();
  $act=function($r){$st=strtolower(trim((string)$r["status"]));return $st===""||$st==="active";};
  $best=[];
  foreach($rows as $r){$k=strtolower(trim($r["item_name"]));if(!isset($best[$k])||(!$act($best[$k])&&$act($r)))$best[$k]=$r;}
@@ -81,7 +81,7 @@ function merge_duplicate_raw_materials($pdo){
  }
 }
 function order_material_check($pdo,$orderId){
- $s=$pdo->prepare("SELECT bm.material_id,i.item_name material,bm.unit,bm.qty_per_unit*po.quantity needed,COALESCE(st.quantity,0) on_hand FROM production_orders po JOIN bill_of_materials bm ON bm.product_id=po.product_id JOIN items i ON i.id=bm.material_id LEFT JOIN production_material_stock st ON st.item_id=bm.material_id WHERE po.order_id=?");
+ $s=$pdo->prepare("SELECT bm.material_id,i.item_name material,bm.unit,bm.qty_per_unit*po.quantity needed,COALESCE(st.quantity,0) on_hand FROM production_orders po JOIN bill_of_materials bm ON bm.product_id=po.product_id JOIN prod_items i ON i.id=bm.material_id LEFT JOIN production_material_stock st ON st.item_id=bm.material_id WHERE po.order_id=?");
  $s->execute([$orderId]);$rows=$s->fetchAll();
  $r=$pdo->prepare("SELECT bm.material_id,SUM(bm.qty_per_unit*po.quantity) q FROM production_orders po JOIN bill_of_materials bm ON bm.product_id=po.product_id WHERE po.status='production' AND po.order_id<>? GROUP BY bm.material_id");
  $r->execute([$orderId]);$res=[];foreach($r->fetchAll() as $x)$res[(int)$x["material_id"]]=(float)$x["q"];
@@ -93,7 +93,7 @@ function order_material_check($pdo,$orderId){
  return $out;
 }
 function consume_materials_for_order($pdo,$orderId,$producedQty){
- $s=$pdo->prepare("SELECT bm.material_id,bm.qty_per_unit,bm.unit,i.item_name FROM bill_of_materials bm JOIN items i ON i.id=bm.material_id WHERE bm.product_id=(SELECT product_id FROM production_orders WHERE order_id=?)");
+ $s=$pdo->prepare("SELECT bm.material_id,bm.qty_per_unit,bm.unit,i.item_name FROM bill_of_materials bm JOIN prod_items i ON i.id=bm.material_id WHERE bm.product_id=(SELECT product_id FROM production_orders WHERE order_id=?)");
  $s->execute([$orderId]);$short=[];$use=[];
  $lock=$pdo->prepare("SELECT quantity FROM production_material_stock WHERE item_id=? FOR UPDATE");
  foreach($s->fetchAll() as $l){
@@ -121,13 +121,13 @@ function sync_products_inner($pdo){
  finally{if($got){try{$pdo->query("SELECT RELEASE_LOCK('team3_prod_sync')")->fetchColumn();}catch(Throwable $e){}}}
 }
 function active_products_sql(){
- return "SELECT p.* FROM products p JOIN items i ON i.id=p.item_id WHERE LOWER(i.item_type) LIKE '%finish%' AND (i.status IS NULL OR i.status='' OR LOWER(i.status)='active') ORDER BY p.product_id";
+ return "SELECT p.* FROM products p JOIN prod_items i ON i.id=p.item_id WHERE LOWER(i.item_type) LIKE '%finish%' AND (i.status IS NULL OR i.status='' OR LOWER(i.status)='active') ORDER BY p.product_id";
 }
 function fg_name_key($name){return preg_replace('/\s+/',' ',strtolower(trim((string)$name)));}
 
 function product_inventory_sizes($pdo,$productName){
  $out=[];$k=fg_name_key($productName);
- foreach($pdo->query("SELECT id,item_name,size FROM items WHERE LOWER(item_type) LIKE '%finish%' AND (status IS NULL OR status='' OR LOWER(status)='active') ORDER BY id")->fetchAll() as $r){
+ foreach($pdo->query("SELECT id,item_name,size FROM prod_items WHERE LOWER(item_type) LIKE '%finish%' AND (status IS NULL OR status='' OR LOWER(status)='active') ORDER BY id")->fetchAll() as $r){
   if(fg_name_key($r["item_name"])===$k&&trim((string)$r["size"])!=="")$out[]=trim((string)$r["size"]);
  }
  return array_values(array_unique($out));
@@ -136,7 +136,7 @@ function product_inventory_sizes($pdo,$productName){
 function inventory_item_for_size($pdo,$productName,$sizeCm){
  if($sizeCm===null||$sizeCm==="")return null;
  $want=rtrim(rtrim(number_format((float)$sizeCm,1,".",""),"0"),".");$k=fg_name_key($productName);
- foreach($pdo->query("SELECT id,item_code,item_name,size FROM items WHERE LOWER(item_type) LIKE '%finish%' AND (status IS NULL OR status='' OR LOWER(status)='active') ORDER BY id")->fetchAll() as $r){
+ foreach($pdo->query("SELECT id,item_code,item_name,size FROM prod_items WHERE LOWER(item_type) LIKE '%finish%' AND (status IS NULL OR status='' OR LOWER(status)='active') ORDER BY id")->fetchAll() as $r){
   if(fg_name_key($r["item_name"])===$k&&trim((string)$r["size"])===$want)return $r;
  }
  return null;
@@ -144,9 +144,9 @@ function inventory_item_for_size($pdo,$productName,$sizeCm){
 
 function fg_group_products($pdo,$FG){
  $canon=[];
- foreach($pdo->query("SELECT i.id,i.item_name FROM items i WHERE $FG ORDER BY i.id")->fetchAll() as $r){$k=fg_name_key($r["item_name"]);if(!isset($canon[$k]))$canon[$k]=(int)$r["id"];}
+ foreach($pdo->query("SELECT i.id,i.item_name FROM prod_items i WHERE $FG ORDER BY i.id")->fetchAll() as $r){$k=fg_name_key($r["item_name"]);if(!isset($canon[$k]))$canon[$k]=(int)$r["id"];}
  $byName=[];
- foreach($pdo->query("SELECT p.product_id,p.item_id,p.product_name,i.item_name FROM products p LEFT JOIN items i ON i.id=p.item_id ORDER BY p.product_id")->fetchAll() as $p){
+ foreach($pdo->query("SELECT p.product_id,p.item_id,p.product_name,i.item_name FROM products p LEFT JOIN prod_items i ON i.id=p.item_id ORDER BY p.product_id")->fetchAll() as $p){
   $byName[fg_name_key($p["item_name"]!==null?$p["item_name"]:$p["product_name"])][]=$p;
  }
  foreach($byName as $k=>$list){
@@ -169,17 +169,17 @@ function fg_group_products($pdo,$FG){
 function sync_products_body($pdo){
  $FG="LOWER(i.item_type) LIKE '%finish%' AND (i.status IS NULL OR i.status='' OR LOWER(i.status)='active')";
  fg_group_products($pdo,$FG);
- $gone=$pdo->query("SELECT p.product_id FROM products p LEFT JOIN items i ON i.id=p.item_id WHERE (i.id IS NULL OR NOT (LOWER(i.item_type) LIKE '%finish%' AND (i.status IS NULL OR i.status='' OR LOWER(i.status)='active'))) AND NOT EXISTS (SELECT 1 FROM production_orders po WHERE po.product_id=p.product_id) AND NOT EXISTS (SELECT 1 FROM finished_goods fg WHERE fg.product_id=p.product_id)")->fetchAll(PDO::FETCH_COLUMN);
+ $gone=$pdo->query("SELECT p.product_id FROM products p LEFT JOIN prod_items i ON i.id=p.item_id WHERE (i.id IS NULL OR NOT (LOWER(i.item_type) LIKE '%finish%' AND (i.status IS NULL OR i.status='' OR LOWER(i.status)='active'))) AND NOT EXISTS (SELECT 1 FROM production_orders po WHERE po.product_id=p.product_id) AND NOT EXISTS (SELECT 1 FROM finished_goods fg WHERE fg.product_id=p.product_id)")->fetchAll(PDO::FETCH_COLUMN);
  foreach($gone as $pid){$pdo->prepare("DELETE FROM bill_of_materials WHERE product_id=?")->execute([$pid]);$pdo->prepare("DELETE FROM products WHERE product_id=?")->execute([$pid]);}
  $RM="LOWER(i.item_type) LIKE '%raw%' AND (i.status IS NULL OR i.status='' OR LOWER(i.status)='active')";
  $have=[];foreach($pdo->query("SELECT product_name FROM products")->fetchAll(PDO::FETCH_COLUMN) as $pn)$have[fg_name_key($pn)]=1;
  $addP=$pdo->prepare("INSERT INTO products(item_id,product_name,unit_of_measure) VALUES(?,?,?)");
- foreach($pdo->query("SELECT i.id,i.item_name,i.unit FROM items i WHERE $FG ORDER BY i.id")->fetchAll() as $fgi){
+ foreach($pdo->query("SELECT i.id,i.item_name,i.unit FROM prod_items i WHERE $FG ORDER BY i.id")->fetchAll() as $fgi){
   $k=fg_name_key($fgi["item_name"]);if(isset($have[$k]))continue;$have[$k]=1;
   $addP->execute([$fgi["id"],$fgi["item_name"],($fgi["unit"]!==""&&$fgi["unit"]!==null)?$fgi["unit"]:"pairs"]);
  }
- $pdo->exec("UPDATE products p JOIN items i ON i.id=p.item_id SET p.product_name=i.item_name");
- $mats=$pdo->query("SELECT i.id,i.item_name,i.unit FROM items i WHERE $RM ORDER BY i.id")->fetchAll();
+ $pdo->exec("UPDATE products p JOIN prod_items i ON i.id=p.item_id SET p.product_name=i.item_name");
+ $mats=$pdo->query("SELECT i.id,i.item_name,i.unit FROM prod_items i WHERE $RM ORDER BY i.id")->fetchAll();
  if(!$mats)return;
  $kind=function($name){
   $n=strtolower($name);
@@ -225,7 +225,7 @@ function sync_order_stage_from_checklist($pdo,$orderId){
 }
 
 function bom_for_product($pdo,$productId){
- $stmt=$pdo->prepare("SELECT bm.bom_id,bm.qty_per_unit,bm.unit,i.id material_id,i.item_name material,COALESCE((SELECT st.quantity FROM production_material_stock st WHERE st.item_id=i.id),0) available_stock FROM bill_of_materials bm JOIN items i ON i.id=bm.material_id WHERE bm.product_id=?");
+ $stmt=$pdo->prepare("SELECT bm.bom_id,bm.qty_per_unit,bm.unit,i.id material_id,i.item_name material,COALESCE((SELECT st.quantity FROM production_material_stock st WHERE st.item_id=i.id),0) available_stock FROM bill_of_materials bm JOIN prod_items i ON i.id=bm.material_id WHERE bm.product_id=?");
  $stmt->execute([$productId]);$lines=$stmt->fetchAll();
  $limiting=null;$producibleUnits=null;$rows=[];$seenNames=[];
  foreach($lines as $l){
@@ -241,7 +241,7 @@ function order_detail($pdo,$orderId){
  $stmt=$pdo->prepare("SELECT po.*,p.product_name,p.unit_of_measure FROM production_orders po JOIN products p ON p.product_id=po.product_id WHERE po.order_id=?");
  $stmt->execute([$orderId]);$order=$stmt->fetch();if(!$order)return null;
  $m=$pdo->prepare("SELECT * FROM production_monitoring WHERE order_id=?");$m->execute([$orderId]);$monitoring=$m->fetch()?:null;
- $mat=$pdo->prepare("SELECT bm.qty_per_unit,bm.unit,i.id material_id,i.item_name material,bm.qty_per_unit*po.quantity qty_needed FROM bill_of_materials bm JOIN items i ON i.id=bm.material_id JOIN production_orders po ON po.product_id=bm.product_id WHERE po.order_id=?");
+ $mat=$pdo->prepare("SELECT bm.qty_per_unit,bm.unit,i.id material_id,i.item_name material,bm.qty_per_unit*po.quantity qty_needed FROM bill_of_materials bm JOIN prod_items i ON i.id=bm.material_id JOIN production_orders po ON po.product_id=bm.product_id WHERE po.order_id=?");
  $mat->execute([$orderId]);$materials=[];$seenM=[];
  foreach($mat->fetchAll() as $x){
   $mk=strtolower(trim($x["material"]));if(isset($seenM[$mk]))continue;$seenM[$mk]=1;
@@ -257,10 +257,10 @@ function order_detail($pdo,$orderId){
 
 function inventory_mirror_ddl(){
  return [
-  "items"=>"CREATE TABLE IF NOT EXISTS `items` (`id` INT NOT NULL, `item_code` VARCHAR(50) NOT NULL, `item_name` VARCHAR(150) NOT NULL, `item_type` VARCHAR(30) NOT NULL DEFAULT '', `size` VARCHAR(30) NOT NULL DEFAULT '', `unit` VARCHAR(30) NOT NULL DEFAULT 'pcs', `reorder_level` INT NOT NULL DEFAULT 0, `status` VARCHAR(20) NOT NULL DEFAULT 'Active', PRIMARY KEY (`id`), UNIQUE KEY `uq_items_code` (`item_code`)) ENGINE=InnoDB",
-  "warehouses"=>"CREATE TABLE IF NOT EXISTS `warehouses` (`id` INT NOT NULL, `warehouse_name` VARCHAR(100) NOT NULL DEFAULT '', `location` VARCHAR(150) NOT NULL DEFAULT '', PRIMARY KEY (`id`)) ENGINE=InnoDB",
-  "requests"=>"CREATE TABLE IF NOT EXISTS `requests` (`id` INT NOT NULL, `request_number` VARCHAR(50) NOT NULL, `requester_team` VARCHAR(50) NOT NULL DEFAULT '', `destination` VARCHAR(50) NOT NULL DEFAULT '', `status` VARCHAR(30) NOT NULL DEFAULT 'Pending', `delivery_status` VARCHAR(30) NULL DEFAULT NULL, `expected_days` VARCHAR(50) NULL DEFAULT NULL, `expected_date` DATE NULL DEFAULT NULL, `recipient_name` VARCHAR(255) NULL DEFAULT NULL, `recipient_gmail` VARCHAR(150) NULL DEFAULT NULL, `remarks` TEXT NULL, `po_number` VARCHAR(100) NULL DEFAULT NULL, `request_date` DATE NULL DEFAULT NULL, `expected_receive_date` DATE NULL DEFAULT NULL, `approved_at` DATETIME NULL DEFAULT NULL, `created_at` DATETIME NULL DEFAULT NULL, `synced_at` DATETIME NULL DEFAULT NULL, PRIMARY KEY (`id`), UNIQUE KEY `uq_requests_number` (`request_number`), KEY `ix_requests_status` (`status`)) ENGINE=InnoDB",
-  "request_items"=>"CREATE TABLE IF NOT EXISTS `request_items` (`id` INT NOT NULL, `request_id` INT NOT NULL, `item_id` INT NULL DEFAULT NULL, `item_name` VARCHAR(150) NOT NULL DEFAULT '', `size` VARCHAR(30) NOT NULL DEFAULT '', `unit` VARCHAR(30) NOT NULL DEFAULT 'pcs', `quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, `approved_quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, `delivered_quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, `accepted_quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, PRIMARY KEY (`id`), KEY `ix_ri_request` (`request_id`), KEY `ix_ri_item` (`item_id`)) ENGINE=InnoDB",
+  "items"=>"CREATE TABLE IF NOT EXISTS `prod_items` (`id` INT NOT NULL, `item_code` VARCHAR(50) NOT NULL, `item_name` VARCHAR(150) NOT NULL, `item_type` VARCHAR(30) NOT NULL DEFAULT '', `size` VARCHAR(30) NOT NULL DEFAULT '', `unit` VARCHAR(30) NOT NULL DEFAULT 'pcs', `reorder_level` INT NOT NULL DEFAULT 0, `status` VARCHAR(20) NOT NULL DEFAULT 'Active', PRIMARY KEY (`id`), UNIQUE KEY `uq_items_code` (`item_code`)) ENGINE=InnoDB",
+  "warehouses"=>"CREATE TABLE IF NOT EXISTS `prod_warehouses` (`id` INT NOT NULL, `warehouse_name` VARCHAR(100) NOT NULL DEFAULT '', `location` VARCHAR(150) NOT NULL DEFAULT '', PRIMARY KEY (`id`)) ENGINE=InnoDB",
+  "requests"=>"CREATE TABLE IF NOT EXISTS `prod_requests` (`id` INT NOT NULL, `request_number` VARCHAR(50) NOT NULL, `requester_team` VARCHAR(50) NOT NULL DEFAULT '', `destination` VARCHAR(50) NOT NULL DEFAULT '', `status` VARCHAR(30) NOT NULL DEFAULT 'Pending', `delivery_status` VARCHAR(30) NULL DEFAULT NULL, `expected_days` VARCHAR(50) NULL DEFAULT NULL, `expected_date` DATE NULL DEFAULT NULL, `recipient_name` VARCHAR(255) NULL DEFAULT NULL, `recipient_gmail` VARCHAR(150) NULL DEFAULT NULL, `remarks` TEXT NULL, `po_number` VARCHAR(100) NULL DEFAULT NULL, `request_date` DATE NULL DEFAULT NULL, `expected_receive_date` DATE NULL DEFAULT NULL, `approved_at` DATETIME NULL DEFAULT NULL, `created_at` DATETIME NULL DEFAULT NULL, `synced_at` DATETIME NULL DEFAULT NULL, PRIMARY KEY (`id`), UNIQUE KEY `uq_requests_number` (`request_number`), KEY `ix_requests_status` (`status`)) ENGINE=InnoDB",
+  "request_items"=>"CREATE TABLE IF NOT EXISTS `prod_request_items` (`id` INT NOT NULL, `request_id` INT NOT NULL, `item_id` INT NULL DEFAULT NULL, `item_name` VARCHAR(150) NOT NULL DEFAULT '', `size` VARCHAR(30) NOT NULL DEFAULT '', `unit` VARCHAR(30) NOT NULL DEFAULT 'pcs', `quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, `approved_quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, `delivered_quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, `accepted_quantity` DECIMAL(12,2) NOT NULL DEFAULT 0, PRIMARY KEY (`id`), KEY `ix_ri_request` (`request_id`), KEY `ix_ri_item` (`item_id`)) ENGINE=InnoDB",
  ];
 }
 
@@ -272,7 +272,7 @@ function migrate_inventory_links($pdo){
   $legacy=false;
   if($type("requests")==="VIEW"){
    $legacy=true;
-   try{$pdo->exec("UPDATE material_requests mr JOIN requests r ON r.id=mr.inventory_request_id SET mr.inventory_request_number=r.request_number WHERE mr.inventory_request_number IS NULL");}
+   try{$pdo->exec("UPDATE material_requests mr JOIN prod_requests r ON r.id=mr.inventory_request_id SET mr.inventory_request_number=r.request_number WHERE mr.inventory_request_number IS NULL");}
    catch(Throwable $e){error_log("migrate_inventory_links numbers: ".$e->getMessage());}
   }
   if($type("items")==="VIEW")$legacy=true;
@@ -287,12 +287,12 @@ function migrate_inventory_links($pdo){
    if($type($t)==="VIEW")$pdo->exec("DROP VIEW `$t`");
   foreach(inventory_mirror_ddl() as $ddl)$pdo->exec($ddl);
   if(in_array("items",$snap,true)){
-   try{$pdo->exec("INSERT IGNORE INTO items(id,item_code,item_name,item_type,size,unit,reorder_level,status) SELECT id,item_code,item_name,item_type,COALESCE(size,''),COALESCE(NULLIF(unit,''),'pcs'),COALESCE(reorder_level,0),CASE WHEN status IS NULL OR status='' THEN 'Active' ELSE status END FROM items_snapshot");}
+   try{$pdo->exec("INSERT IGNORE INTO prod_items(id,item_code,item_name,item_type,size,unit,reorder_level,status) SELECT id,item_code,item_name,item_type,COALESCE(size,''),COALESCE(NULLIF(unit,''),'pcs'),COALESCE(reorder_level,0),CASE WHEN status IS NULL OR status='' THEN 'Active' ELSE status END FROM items_snapshot");}
    catch(Throwable $e){error_log("migrate_inventory_links items: ".$e->getMessage());}
    $pdo->exec("DROP TABLE IF EXISTS `items_snapshot`");
   }
   if(in_array("warehouses",$snap,true)){
-   try{$pdo->exec("INSERT IGNORE INTO warehouses(id,warehouse_name,location) SELECT id,warehouse_name,COALESCE(location,'') FROM warehouses_snapshot");}
+   try{$pdo->exec("INSERT IGNORE INTO prod_warehouses(id,warehouse_name,location) SELECT id,warehouse_name,COALESCE(location,'') FROM warehouses_snapshot");}
    catch(Throwable $e){error_log("migrate_inventory_links warehouses: ".$e->getMessage());}
    $pdo->exec("DROP TABLE IF EXISTS `warehouses_snapshot`");
   }
@@ -313,8 +313,8 @@ function remove_legacy_inventory_hooks($pdo){
 function sync_items_from_inventory($pdo){
  $d=inv_api_items();$items=$d["items"];$wh=$d["warehouses"];
  if($items){
-  $up=$pdo->prepare("INSERT INTO items(id,item_code,item_name,item_type,size,unit,status) VALUES(?,?,?,?,?,?,'Active') ON DUPLICATE KEY UPDATE item_code=VALUES(item_code),item_name=VALUES(item_name),item_type=VALUES(item_type),size=VALUES(size),unit=VALUES(unit),status='Active'");
-  $free=$pdo->prepare("UPDATE items SET item_code=CONCAT(item_code,'~',id),status='Inactive' WHERE item_code=? AND id<>?");
+  $up=$pdo->prepare("INSERT INTO prod_items(id,item_code,item_name,item_type,size,unit,status) VALUES(?,?,?,?,?,?,'Active') ON DUPLICATE KEY UPDATE item_code=VALUES(item_code),item_name=VALUES(item_name),item_type=VALUES(item_type),size=VALUES(size),unit=VALUES(unit),status='Active'");
+  $free=$pdo->prepare("UPDATE prod_items SET item_code=CONCAT(item_code,'~',id),status='Inactive' WHERE item_code=? AND id<>?");
   $ids=[];
   foreach($items as $it){
    $id=(int)($it["item_id"]??0);if($id<=0)continue;$ids[]=$id;
@@ -322,18 +322,18 @@ function sync_items_from_inventory($pdo){
    try{$up->execute($args);}
    catch(PDOException $e){if((int)($e->errorInfo[1]??0)!==1062)throw $e;$free->execute([$args[1],$id]);$up->execute($args);}
   }
-  if($ids)$pdo->exec("UPDATE items SET status='Inactive' WHERE id NOT IN (".implode(",",$ids).")");
+  if($ids)$pdo->exec("UPDATE prod_items SET status='Inactive' WHERE id NOT IN (".implode(",",$ids).")");
  }
  if($wh){
-  $w=$pdo->prepare("INSERT INTO warehouses(id,warehouse_name,location) VALUES(?,?,?) ON DUPLICATE KEY UPDATE warehouse_name=VALUES(warehouse_name),location=VALUES(location)");
+  $w=$pdo->prepare("INSERT INTO prod_warehouses(id,warehouse_name,location) VALUES(?,?,?) ON DUPLICATE KEY UPDATE warehouse_name=VALUES(warehouse_name),location=VALUES(location)");
   $ids=[];foreach($wh as $x){$id=(int)($x["warehouse_id"]??0);if($id<=0)continue;$ids[]=$id;$w->execute([$id,(string)($x["warehouse_name"]??""),(string)($x["location"]??"")]);}
-  if($ids)$pdo->exec("DELETE FROM warehouses WHERE id NOT IN (".implode(",",$ids).")");
+  if($ids)$pdo->exec("DELETE FROM prod_warehouses WHERE id NOT IN (".implode(",",$ids).")");
  }
 }
 
 function inventory_warehouse_id($pdo){
  global $config;$cfg=(int)($config["inventory_warehouse_id"]??0);if($cfg>0)return $cfg;
- $id=$pdo->query("SELECT id FROM warehouses ORDER BY (LOWER(warehouse_name) LIKE '%main%') DESC,id LIMIT 1")->fetchColumn();
+ $id=$pdo->query("SELECT id FROM prod_warehouses ORDER BY (LOWER(warehouse_name) LIKE '%main%') DESC,id LIMIT 1")->fetchColumn();
  if(!$id)throw new RuntimeException("Production does not know any Inventory warehouse yet (Inventory's API has not answered). Check the Inventory API settings in php/config.local.php and try again.");
  return (int)$id;
 }
@@ -342,19 +342,19 @@ function store_inventory_request($pdo,array $r){
  $id=(int)($r["id"]??0);$num=trim((string)($r["request_number"]??""));if($id<=0||$num==="")return false;
  $d=function($v){$v=(string)$v;return(preg_match('/^(\d{4})-(\d{2})-(\d{2})/',$v,$m)&&$m[1]!=="0000")?"$m[1]-$m[2]-$m[3]":null;};
  $t=function($v){$v=(string)$v;return(preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/',$v)&&substr($v,0,4)!=="0000")?str_replace("T"," ",substr($v,0,19)):null;};
- $pdo->prepare("DELETE FROM requests WHERE request_number=? AND id<>?")->execute([$num,$id]);
- $pdo->prepare("INSERT INTO requests(id,request_number,requester_team,destination,status,delivery_status,expected_days,expected_date,recipient_name,recipient_gmail,remarks,po_number,request_date,expected_receive_date,approved_at,created_at,synced_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())
+ $pdo->prepare("DELETE FROM prod_requests WHERE request_number=? AND id<>?")->execute([$num,$id]);
+ $pdo->prepare("INSERT INTO prod_requests(id,request_number,requester_team,destination,status,delivery_status,expected_days,expected_date,recipient_name,recipient_gmail,remarks,po_number,request_date,expected_receive_date,approved_at,created_at,synced_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())
   ON DUPLICATE KEY UPDATE request_number=VALUES(request_number),requester_team=VALUES(requester_team),destination=VALUES(destination),status=VALUES(status),delivery_status=VALUES(delivery_status),expected_days=VALUES(expected_days),expected_date=VALUES(expected_date),recipient_name=VALUES(recipient_name),recipient_gmail=VALUES(recipient_gmail),remarks=VALUES(remarks),po_number=VALUES(po_number),request_date=VALUES(request_date),expected_receive_date=VALUES(expected_receive_date),approved_at=VALUES(approved_at),created_at=VALUES(created_at),synced_at=NOW()")
   ->execute([$id,$num,(string)($r["requester_team"]??""),(string)($r["destination"]??""),(string)($r["status"]??"Pending"),isset($r["delivery_status"])?(string)$r["delivery_status"]:null,isset($r["expected_days"])?(string)$r["expected_days"]:null,$d($r["expected_date"]??""),isset($r["recipient_name"])?(string)$r["recipient_name"]:null,isset($r["recipient_gmail"])?(string)$r["recipient_gmail"]:null,isset($r["remarks"])?(string)$r["remarks"]:null,isset($r["po_number"])?(string)$r["po_number"]:null,$d($r["request_date"]??""),$d($r["expected_receive_date"]??""),$t($r["approved_at"]??""),$t($r["created_at"]??"")]);
- $ins=$pdo->prepare("INSERT INTO request_items(id,request_id,item_id,item_name,size,unit,quantity,approved_quantity,delivered_quantity,accepted_quantity) VALUES(?,?,?,?,?,?,?,?,?,?)
+ $ins=$pdo->prepare("INSERT INTO prod_request_items(id,request_id,item_id,item_name,size,unit,quantity,approved_quantity,delivered_quantity,accepted_quantity) VALUES(?,?,?,?,?,?,?,?,?,?)
   ON DUPLICATE KEY UPDATE request_id=VALUES(request_id),item_id=VALUES(item_id),item_name=VALUES(item_name),size=VALUES(size),unit=VALUES(unit),quantity=VALUES(quantity),approved_quantity=VALUES(approved_quantity),delivered_quantity=VALUES(delivered_quantity),accepted_quantity=VALUES(accepted_quantity)");
  $seen=[];
  foreach(($r["items"]??[]) as $it){
   $rid=(int)($it["request_item_id"]??0);if($rid<=0)continue;$seen[]=$rid;
   $ins->execute([$rid,$id,isset($it["item_id"])&&(int)$it["item_id"]>0?(int)$it["item_id"]:null,(string)($it["item_name"]??""),(string)($it["size"]??""),(string)((($it["unit"]??"")!=="")?$it["unit"]:"pcs"),(float)($it["requested_quantity"]??$it["quantity"]??0),(float)($it["approved_quantity"]??0),(float)($it["delivered_quantity"]??0),(float)($it["accepted_quantity"]??0)]);
  }
- if($seen)$pdo->exec("DELETE FROM request_items WHERE request_id=$id AND id NOT IN (".implode(",",$seen).")");
- else $pdo->exec("DELETE FROM request_items WHERE request_id=$id");
+ if($seen)$pdo->exec("DELETE FROM prod_request_items WHERE request_id=$id AND id NOT IN (".implode(",",$seen).")");
+ else $pdo->exec("DELETE FROM prod_request_items WHERE request_id=$id");
  return true;
 }
 
@@ -373,19 +373,19 @@ function sync_requests_from_inventory($pdo,$force=false){
  unset($_SESSION["inv_api_error"]);
  $ids=[];
  foreach($rows as $r){if(is_array($r)&&store_inventory_request($pdo,$r))$ids[]=(int)$r["id"];}
- if($ids){$in=implode(",",$ids);$pdo->exec("DELETE FROM requests WHERE id NOT IN ($in)");$pdo->exec("DELETE FROM request_items WHERE request_id NOT IN ($in)");}
- else{$pdo->exec("DELETE FROM requests");$pdo->exec("DELETE FROM request_items");}
+ if($ids){$in=implode(",",$ids);$pdo->exec("DELETE FROM prod_requests WHERE id NOT IN ($in)");$pdo->exec("DELETE FROM prod_request_items WHERE request_id NOT IN ($in)");}
+ else{$pdo->exec("DELETE FROM prod_requests");$pdo->exec("DELETE FROM prod_request_items");}
  reconcile_material_requests($pdo);
  return true;
 }
 
 function reconcile_material_requests($pdo){
  $rows=$pdo->query("SELECT mr.request_id,mr.order_id,mr.material_id,mr.qty_value,mr.inventory_request_number num,TIMESTAMPDIFF(SECOND,mr.requested_at,NOW()) age,i.item_name material,r.id inv_id,r.status inv_status
-  FROM material_requests mr LEFT JOIN items i ON i.id=mr.material_id LEFT JOIN requests r ON r.request_number=mr.inventory_request_number
+  FROM material_requests mr LEFT JOIN prod_items i ON i.id=mr.material_id LEFT JOIN prod_requests r ON r.request_number=mr.inventory_request_number
   WHERE mr.status='pending' AND mr.inventory_request_number IS NOT NULL AND mr.inventory_request_number<>''")->fetchAll();
  $upd=$pdo->prepare("UPDATE material_requests SET status=?,approved_qty=?,inventory_request_id=COALESCE(?,inventory_request_id) WHERE request_id=? AND status='pending'");
  $link=$pdo->prepare("UPDATE material_requests SET inventory_request_id=? WHERE request_id=? AND inventory_request_id IS NULL");
- $aq=$pdo->prepare("SELECT COALESCE(SUM(approved_quantity),0) FROM request_items WHERE request_id=? AND item_id=?");
+ $aq=$pdo->prepare("SELECT COALESCE(SUM(approved_quantity),0) FROM prod_request_items WHERE request_id=? AND item_id=?");
  foreach($rows as $row){
   $st=strtolower(trim((string)$row["inv_status"]));
   if($row["inv_id"]!==null&&($st===""||$st==="pending")){$link->execute([$row["inv_id"],$row["request_id"]]);continue;}
@@ -414,12 +414,12 @@ function submit_material_request_to_inventory($pdo,$orderId,$materialId,$qty,$ne
 function material_delivery_state($pdo,$req){
  $out=["can_accept"=>false,"num"=>(string)($req["inventory_request_number"]??""),"inv_status"=>null,"delivery_status"=>null,"note"=>""];
  if($out["num"]==="")return $out;
- $q=$pdo->prepare("SELECT id,status,delivery_status FROM requests WHERE request_number=?");$q->execute([$out["num"]]);$r=$q->fetch();
+ $q=$pdo->prepare("SELECT id,status,delivery_status FROM prod_requests WHERE request_number=?");$q->execute([$out["num"]]);$r=$q->fetch();
  if(!$r)return $out;
  $out["inv_status"]=$r["status"];$out["delivery_status"]=$r["delivery_status"];
  $ds=strtolower(trim((string)$r["delivery_status"]));
  if($ds==="partially delivered"){
-  $t=$pdo->prepare("SELECT COALESCE(SUM(CASE WHEN approved_quantity>0 THEN approved_quantity ELSE quantity END),0) target,COALESCE(SUM(delivered_quantity),0) delivered,COALESCE(SUM(accepted_quantity),0) accepted FROM request_items WHERE request_id=? AND item_id=?");
+  $t=$pdo->prepare("SELECT COALESCE(SUM(CASE WHEN approved_quantity>0 THEN approved_quantity ELSE quantity END),0) target,COALESCE(SUM(delivered_quantity),0) delivered,COALESCE(SUM(accepted_quantity),0) accepted FROM prod_request_items WHERE request_id=? AND item_id=?");
   $t->execute([$r["id"],(int)($req["material_id"]??0)]);$x=$t->fetch();
   $out["note"]="Inventory marked this delivery Partially Delivered".($x?(": delivered ".format_qty($x["delivered"])." of ".format_qty($x["target"]).", accepted ".format_qty($x["accepted"])):"").". Accept unlocks when Inventory completes it and marks it Out for Delivery.";
  }elseif($ds==="to ship"||$ds==="")$out["note"]="Inventory has approved this but has not shipped it yet.";
@@ -451,14 +451,14 @@ function receive_materials_from_inventory($pdo,$req){
 function product_request_where(){
  return "r.destination='Production' AND r.requester_team='Inventory'
   AND NOT EXISTS (SELECT 1 FROM material_requests mr WHERE mr.inventory_request_number=r.request_number)
-  AND EXISTS (SELECT 1 FROM request_items a WHERE a.request_id=r.id)
-  AND NOT EXISTS (SELECT 1 FROM request_items x LEFT JOIN items xi ON xi.id=x.item_id WHERE x.request_id=r.id AND (xi.id IS NULL OR xi.item_type<>'Finished Good'))";
+  AND EXISTS (SELECT 1 FROM prod_request_items a WHERE a.request_id=r.id)
+  AND NOT EXISTS (SELECT 1 FROM prod_request_items x LEFT JOIN prod_items xi ON xi.id=x.item_id WHERE x.request_id=r.id AND (xi.id IS NULL OR xi.item_type<>'Finished Good'))";
 }
 
 function notify_new_product_requests($pdo){
  try{
-  $rows=$pdo->query("SELECT r.id,r.request_number,ri.item_name,ri.quantity,ri.unit FROM requests r JOIN request_items ri ON ri.request_id=r.id WHERE r.status='Pending' AND ".product_request_where()." ORDER BY r.id")->fetchAll();
-  $seen=$pdo->prepare("SELECT 1 FROM notifications WHERE message LIKE ? LIMIT 1");
+  $rows=$pdo->query("SELECT r.id,r.request_number,ri.item_name,ri.quantity,ri.unit FROM prod_requests r JOIN prod_request_items ri ON ri.request_id=r.id WHERE r.status='Pending' AND ".product_request_where()." ORDER BY r.id")->fetchAll();
+  $seen=$pdo->prepare("SELECT 1 FROM prod_notifications WHERE message LIKE ? LIMIT 1");
   foreach($rows as $r){
    $tag="Inventory product request ".$r["request_number"];
    $seen->execute([$tag."%"]);if($seen->fetchColumn())continue;
@@ -468,7 +468,7 @@ function notify_new_product_requests($pdo){
 }
 
 function request_item_line($pdo,$requestId,$productName=null){
- $q=$pdo->prepare("SELECT id,item_id,item_name,quantity,approved_quantity FROM request_items WHERE request_id=? ORDER BY id");$q->execute([$requestId]);$rows=$q->fetchAll();
+ $q=$pdo->prepare("SELECT id,item_id,item_name,quantity,approved_quantity FROM prod_request_items WHERE request_id=? ORDER BY id");$q->execute([$requestId]);$rows=$q->fetchAll();
  if(!$rows)return null;
  if($productName!==null&&$productName!=="")foreach($rows as $r)if(fg_name_key($r["item_name"])===fg_name_key($productName))return $r;
  return $rows[0];
@@ -476,7 +476,7 @@ function request_item_line($pdo,$requestId,$productName=null){
 
 function fg_send_plan($pdo,$fg){
  $rid=order_request_id($pdo,$fg["order_id"]);if(!$rid)return null;
- $q=$pdo->prepare("SELECT request_number,status FROM requests WHERE id=?");$q->execute([$rid]);$r=$q->fetch();if(!$r)return null;
+ $q=$pdo->prepare("SELECT request_number,status FROM prod_requests WHERE id=?");$q->execute([$rid]);$r=$q->fetch();if(!$r)return null;
  $pi=$pdo->prepare("SELECT product_name FROM products WHERE product_id=?");$pi->execute([$fg["product_id"]]);$pname=$pi->fetchColumn();
  $line=request_item_line($pdo,$rid,$pname?:null);if(!$line)return null;
  $open=in_array($r["status"],["Pending","Approved","Partially Approved"],true);
@@ -506,7 +506,7 @@ function fg_resolve_plan($pdo,$fg){
  if(order_request_id($pdo,$fg["order_id"]))return fg_send_plan($pdo,$fg);
  try{
   ensure_order_request_link($pdo);
-  $q=$pdo->prepare("SELECT fg.*,po.shoe_size_cm FROM finished_goods fg JOIN production_orders po ON po.order_id=fg.order_id JOIN requests r ON r.id=po.request_id WHERE fg.status='ready' AND fg.fg_id<>? AND fg.product_id=? AND po.shoe_size_cm <=> ? AND po.request_id IS NOT NULL AND r.status IN ('Pending','Approved','Partially Approved') ORDER BY fg.fg_id");
+  $q=$pdo->prepare("SELECT fg.*,po.shoe_size_cm FROM finished_goods fg JOIN production_orders po ON po.order_id=fg.order_id JOIN prod_requests r ON r.id=po.request_id WHERE fg.status='ready' AND fg.fg_id<>? AND fg.product_id=? AND po.shoe_size_cm <=> ? AND po.request_id IS NOT NULL AND r.status IN ('Pending','Approved','Partially Approved') ORDER BY fg.fg_id");
   $q->execute([$fg["fg_id"],$fg["product_id"],($fg["shoe_size_cm"]===""?null:$fg["shoe_size_cm"])]);
   foreach($q->fetchAll() as $primary){
    $plan=fg_send_plan($pdo,$primary);
@@ -520,7 +520,7 @@ function fg_resolve_plan($pdo,$fg){
 function report_finished_goods_to_inventory($pdo,$plan){
  $num=$plan["request_number"];
  if($plan["request_status"]==="Pending"){
-  $ap=[];$l=$pdo->prepare("SELECT id,quantity FROM request_items WHERE request_id=?");$l->execute([$plan["request_id"]]);
+  $ap=[];$l=$pdo->prepare("SELECT id,quantity FROM prod_request_items WHERE request_id=?");$l->execute([$plan["request_id"]]);
   foreach($l->fetchAll() as $x)$ap[(int)$x["id"]]=(int)ceil((float)$x["quantity"]);
   $pos=[];foreach(($plan["parts"]??[]) as $p){$oid=trim((string)($p["fg"]["order_id"]??""));if($oid!==""&&!in_array($oid,$pos,true))$pos[]=$oid;}
   inv_api_approve($num,"Approved",$ap,implode(", ",$pos));
@@ -549,7 +549,7 @@ function order_request_id($pdo,$orderId){
 }
 
 function create_order_for_request($pdo,$productId,$qty,$size,$requestId){
- $b=$pdo->prepare("SELECT DISTINCT bm.material_id FROM bill_of_materials bm JOIN items i ON i.id=bm.material_id WHERE bm.product_id=?");$b->execute([$productId]);$mats=$b->fetchAll();
+ $b=$pdo->prepare("SELECT DISTINCT bm.material_id FROM bill_of_materials bm JOIN prod_items i ON i.id=bm.material_id WHERE bm.product_id=?");$b->execute([$productId]);$mats=$b->fetchAll();
  $orderId=null;
  for($attempt=0;$attempt<5;$attempt++){
   $max=(int)$pdo->query("SELECT COALESCE(MAX(CAST(SUBSTRING(order_id,4) AS UNSIGNED)),1041) FROM production_orders WHERE order_id REGEXP '^PO-[0-9]+$'")->fetchColumn();

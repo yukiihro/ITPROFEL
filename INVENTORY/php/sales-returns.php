@@ -3,7 +3,7 @@ require_once "database.php";
 require_login();
 $action = $_REQUEST["action"] ?? "list";
 if ($action === "list") {
-    $s = $pdo->query("SELECT sr.*,COALESCE(u.full_name,'—') received_by_name FROM sales_returns sr LEFT JOIN users u ON u.id=sr.received_by ORDER BY sr.created_at DESC");
+    $s = $pdo->query("SELECT sr.*,COALESCE(u.full_name,'—') received_by_name FROM inv_sales_returns sr LEFT JOIN inv_users u ON u.id=sr.received_by ORDER BY sr.created_at DESC");
     $rows = $s->fetchAll();
     foreach ($rows as &$row) {
         $q = $pdo->prepare("SELECT sri.*,i.item_code,i.unit,w.warehouse_name FROM sales_return_items sri JOIN items i ON i.id=sri.item_id LEFT JOIN warehouses w ON w.id=sri.warehouse_id WHERE sri.sales_return_id=? ORDER BY sri.id");
@@ -22,7 +22,7 @@ if ($action === "receive") {
     if ($id <= 0 || !is_array($decisions) || !$decisions) json_response(["success"=>false,"message"=>"Invalid Sales Return inspection data."],422);
     try {
         $pdo->beginTransaction();
-        $s = $pdo->prepare("SELECT * FROM sales_returns WHERE id=? FOR UPDATE");
+        $s = $pdo->prepare("SELECT * FROM inv_sales_returns WHERE id=? FOR UPDATE");
         $s->execute([$id]);
         $header = $s->fetch();
         if (!$header || $header["status"] !== "Pending") throw new Exception("This Sales Return has already been processed or was not found.");
@@ -93,7 +93,7 @@ if ($accepted > 0) {
             $upLine->execute([$accepted,$rejected,$accepted > 0 ? $warehouseId : null,$inspection,$line["id"]]);
         }
         $status = $totalAccepted > 0 ? ($totalRejected > 0 ? "Partially Received" : "Received") : "Rejected";
-        $pdo->prepare("UPDATE sales_returns SET status=?,received_at=NOW(),received_by=? WHERE id=?")->execute([$status,$_SESSION["user_id"],$id]);
+        $pdo->prepare("UPDATE inv_sales_returns SET status=?,received_at=NOW(),received_by=? WHERE id=?")->execute([$status,$_SESSION["user_id"],$id]);
         create_notification_for_admins($pdo,"Sales Return Inspected","Sales Return " . $header["return_number"] . " was inspected. Accepted: " . $totalAccepted . "; rejected: " . $totalRejected . ".","sales-return",$_SESSION["user_id"]);
         $pdo->commit();
         json_response(["success"=>true,"message"=>"Sales Return inspection saved. Accepted quantity was added to warehouse stock; rejected quantity was not added.","status"=>$status]);

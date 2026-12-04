@@ -2,7 +2,7 @@
 return [
     "host"     => "localhost",
     "port"     => 3306,
-    "name"     => "team3production",
+    "name"     => "itprofel_3b",
     "user"     => "root",
     "pass"     => "",
     "timezone" => "Asia/Manila",

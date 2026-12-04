@@ -20,7 +20,7 @@ try {
     $rows = $pdo->query("
         SELECT inventory_id, product_code, product_name, brand, size, unit,
                stock_quantity, unit_price, reorder_level, status, last_updated
-        FROM inventory
+        FROM sal_inventory
         WHERE status = 'Active'
         ORDER BY product_name ASC
     ")->fetchAll();

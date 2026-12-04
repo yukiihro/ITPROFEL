@@ -30,7 +30,7 @@ function delivery_rows($pdo)
   $sql = "SELECT d.*,r.request_number,r.status request_status,r.recipient_name,r.recipient_gmail,r.destination,r.requester_team,r.po_number,
      (SELECT sr.id FROM supplier_rejections sr WHERE sr.delivery_id=d.id LIMIT 1) rejection_report_id,
      (SELECT sr.report_status FROM supplier_rejections sr WHERE sr.delivery_id=d.id LIMIT 1) rejection_report_status,
-     COALESCE(NULLIF(u.full_name,''),NULLIF(r.requester_team,''),NULLIF(r.recipient_name,''),'—') requester FROM deliveries d JOIN requests r ON r.id=d.request_id LEFT JOIN users u ON u.id=r.requested_by WHERE (r.status IN ('Approved','Partially Approved') OR (LOWER(COALESCE(r.requester_team,''))='inventory' AND r.status='Pending')) AND COALESCE(r.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND COALESCE(d.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND LOWER(COALESCE(r.remarks,'')) NOT LIKE '%sample%' AND LOWER(COALESCE(d.remarks,'')) NOT LIKE '%sample%' AND COALESCE(r.request_number,'') NOT LIKE 'REQ-DEMO-%'";
+     COALESCE(NULLIF(u.full_name,''),NULLIF(r.requester_team,''),NULLIF(r.recipient_name,''),'—') requester FROM deliveries d JOIN requests r ON r.id=d.request_id LEFT JOIN inv_users u ON u.id=r.requested_by WHERE (r.status IN ('Approved','Partially Approved') OR (LOWER(COALESCE(r.requester_team,''))='inventory' AND r.status='Pending')) AND COALESCE(r.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND COALESCE(d.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND LOWER(COALESCE(r.remarks,'')) NOT LIKE '%sample%' AND LOWER(COALESCE(d.remarks,'')) NOT LIKE '%sample%' AND COALESCE(r.request_number,'') NOT LIKE 'REQ-DEMO-%'";
   $p = [];
   if (!can_control_session($pdo)) {
     $sql .= " AND r.requested_by=?";
@@ -469,7 +469,7 @@ if ($action === "record_delivery") {
     if ($status === "Delivered") {
       ensure_delivery_receipt($pdo, $id, (int)$d["request_id"]);
       if ($isInventory) {
-        $u = $pdo->prepare("SELECT full_name FROM users WHERE id=? LIMIT 1");
+        $u = $pdo->prepare("SELECT full_name FROM inv_users WHERE id=? LIMIT 1");
         $u->execute([$_SESSION["user_id"]]);
         $receiver = (string)$u->fetchColumn();
         $pdo->prepare("UPDATE delivery_receipts SET received_by=?,received_date=CURDATE() WHERE delivery_id=?")->execute([$receiver, $id]);
@@ -562,7 +562,7 @@ if ($action === "accept") {
     }
     if (!$allReceived) throw new Exception("The approved quantities must be recorded before the requesting team can confirm receipt.");
     $pdo->prepare("UPDATE request_items SET accepted_quantity=inspection_accepted_quantity WHERE request_id=?")->execute([$d["request_id"]]);
-    $u = $pdo->prepare("SELECT full_name FROM users WHERE id=? LIMIT 1");
+    $u = $pdo->prepare("SELECT full_name FROM inv_users WHERE id=? LIMIT 1");
     $u->execute([$_SESSION["user_id"]]);
     $receiver = (string)$u->fetchColumn();
     $newStatus = $remaining > 0 ? "Partially Delivered" : "Delivered";

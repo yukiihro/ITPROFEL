@@ -16,11 +16,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$deliveryId || !in_array($status, ['Preparing', 'In Transit', 'Delivered'], true)) {
         $error = 'Invalid delivery update.';
     } else {
-        $deliveryStmt = $pdo->prepare('SELECT order_id FROM deliveries WHERE del_id = ?');
+        $deliveryStmt = $pdo->prepare('SELECT order_id FROM sal_deliveries WHERE del_id = ?');
         $deliveryStmt->execute([$deliveryId]);
         $orderId = (int)$deliveryStmt->fetchColumn();
 
-        $pdo->prepare('UPDATE deliveries SET status = ? WHERE del_id = ?')->execute([$status, $deliveryId]);
+        $pdo->prepare('UPDATE sal_deliveries SET status = ? WHERE del_id = ?')->execute([$status, $deliveryId]);
 
         // Sync Sales Order. Completed requires both Paid and Delivered.
         if ($orderId > 0) {
@@ -37,7 +37,7 @@ include __DIR__ . '/includes/header.php';
 
 $search = trim($_GET['search'] ?? '');
 $sql = 'SELECT d.*, o.order_no, o.product_code, o.quantity, c.customer_name AS customer_name
-        FROM deliveries d JOIN sales_orders o ON o.so_id=d.order_id JOIN customers c ON c.cus_id=o.customer_id';
+        FROM sal_deliveries d JOIN sales_orders o ON o.so_id=d.order_id JOIN customers c ON c.cus_id=o.customer_id';
 $params = [];
 if ($search !== '') {
     $sql .= ' WHERE d.delivery_no LIKE ? OR o.order_no LIKE ? OR c.customer_name LIKE ? OR d.status LIKE ?';

@@ -246,5 +246,5 @@ try {
     if ($e instanceof mysqli_sql_exception && (int)$e->getCode() === 1062) {
         respond(409, ['success'=>false, 'already_converted'=>true, 'message'=>'This Inventory request already has a linked PR. Refresh the page.']);
     }
-    respond(500, ['success'=>false, 'message'=>'Unable to create draft. Check that the SQL migration was applied to uniprocur2 and inspect the PHP error log.']);
+    respond(500, ['success'=>false, 'message'=>'Unable to create draft. Check that the SQL migration was applied to itprofel_3b and inspect the PHP error log.']);
 }

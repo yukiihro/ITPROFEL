@@ -376,7 +376,7 @@ function loadState(): array
                 ar.due_date AS due,
                 ar.amount, ar.status
          FROM accounts_receivable ar
-         LEFT JOIN customers c ON c.customer_id = ar.customer_id
+         LEFT JOIN fin_customers c ON c.customer_id = ar.customer_id
          ORDER BY ar.ar_id DESC"
     )->fetchAll();
 
@@ -388,7 +388,7 @@ function loadState(): array
                 ap.due_date AS due,
                 ap.amount, ap.status
          FROM accounts_payable ap
-         LEFT JOIN suppliers s ON s.supplier_id = ap.supplier_id
+         LEFT JOIN fin_suppliers s ON s.supplier_id = ap.supplier_id
          ORDER BY ap.ap_id DESC"
     )->fetchAll();
 
@@ -1434,7 +1434,7 @@ if ($action === 'notifications' && $method === 'GET') {
         FROM audit_trail at
         INNER JOIN accounts a ON a.account_id = at.user_id
         INNER JOIN employees e ON e.employee_id = a.employee_id
-        LEFT JOIN notification_reads nr ON nr.log_id = at.log_id AND nr.user_id = ?
+        LEFT JOIN fin_notification_reads nr ON nr.log_id = at.log_id AND nr.user_id = ?
         WHERE e.department = 2
           AND at.action NOT IN ('login', 'logout')
         ORDER BY at.log_id DESC LIMIT $limit
@@ -1526,13 +1526,13 @@ if ($action === 'notifications.markRead' && $method === 'POST') {
 
     $pdo = db();
     if ($ids) {
-        $stmt = $pdo->prepare('INSERT IGNORE INTO notification_reads (user_id, log_id) VALUES (?, ?)');
+        $stmt = $pdo->prepare('INSERT IGNORE INTO fin_notification_reads (user_id, log_id) VALUES (?, ?)');
         foreach ($ids as $logId) {
             if ($logId > 0) $stmt->execute([(int)$u['id'], $logId]);
         }
     } else {
         $pdo->prepare("
-            INSERT IGNORE INTO notification_reads (user_id, log_id)
+            INSERT IGNORE INTO fin_notification_reads (user_id, log_id)
             SELECT ?, at.log_id
             FROM audit_trail at
             INNER JOIN accounts a ON a.account_id = at.user_id

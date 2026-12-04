@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $avatarPath = 'assets/uploads/avatars/' . $filename;
             }
 
-            $stmt = $pdo->prepare('UPDATE users SET full_name= ?, username = ?, avatar_path = ? WHERE user_id = ?');
+            $stmt = $pdo->prepare('UPDATE sal_users SET full_name= ?, username = ?, avatar_path = ? WHERE user_id = ?');
             $stmt->execute([$name, $username, $avatarPath !== '' ? $avatarPath : null, $user['id'] ?? 0]);
             $_SESSION['user']['name'] = $name;
             $_SESSION['user']['full_name'] = $name;

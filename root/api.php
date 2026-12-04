@@ -59,7 +59,7 @@ function requestBody(): array
 function loginProductionUser(string $identifier, string $password): ?array
 {
 	$host = getenv('PRODUCTION_DB_HOST') ?: '127.0.0.1';
-	$name = getenv('PRODUCTION_DB_NAME') ?: 'team3production';
+	$name = getenv('PRODUCTION_DB_NAME') ?: 'itprofel_3b';
 	$user = getenv('PRODUCTION_DB_USER') ?: 'root';
 	$pass = getenv('PRODUCTION_DB_PASSWORD') ?: '';
 	$production = new PDO(
@@ -176,7 +176,7 @@ if ($action === 'login' && $method === 'POST') {
 		$salesUser = false;
 		if ($sales !== null) {
 			$salesStmt = $sales->prepare(
-				'SELECT * FROM users
+				'SELECT * FROM sal_users
 				 WHERE BINARY username = ? AND role IN ("Sales Admin", "Sales Staff")
 				 LIMIT 1'
 			);
@@ -200,7 +200,7 @@ if ($action === 'login' && $method === 'POST') {
 				'role' => $salesUser['role'],
 				'status' => $salesUser['status'] ?? 'Active',
 			];
-			$sales->prepare('UPDATE users SET last_login = NOW() WHERE user_id = ?')
+			$sales->prepare('UPDATE sal_users SET last_login = NOW() WHERE user_id = ?')
 				->execute([(int) $salesUser['user_id']]);
 			respond(['ok' => true, 'user' => $_SESSION['user']]);
 		}
@@ -250,18 +250,18 @@ if ($action === 'login' && $method === 'POST') {
 	// identity too: reuse the mirrored user or auto-provision one.
 	if (strcasecmp((string) ($user['department_name'] ?? ''), 'Inventory') === 0) {
 		try {
-			$inv = new PDO('mysql:host=127.0.0.1;dbname=inventory_system;charset=utf8mb4', 'root', '', [
+			$inv = new PDO('mysql:host=127.0.0.1;dbname=itprofel_3b;charset=utf8mb4', 'root', '', [
 				PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
 				PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 			]);
-			$stmt = $inv->prepare('SELECT id, full_name, email, username, password, role, COALESCE(position, \'\') AS position FROM users WHERE email = ? LIMIT 1');
+			$stmt = $inv->prepare('SELECT id, full_name, email, username, password, role, COALESCE(position, \'\') AS position FROM inv_users WHERE email = ? LIMIT 1');
 			$stmt->execute([$user['username']]);
 			$invUser = $stmt->fetch();
 			if (!$invUser) {
 				$role = (stripos((string) ($user['position'] ?? ''), 'manager') !== false
 					|| stripos((string) ($user['position'] ?? ''), 'controller') !== false
 					|| stripos((string) ($user['position'] ?? ''), 'admin') !== false) ? 'ADMIN' : 'USER';
-				$ins = $inv->prepare('INSERT INTO users (full_name, email, username, password, role, position) VALUES (?, ?, ?, ?, ?, ?)');
+				$ins = $inv->prepare('INSERT INTO inv_users (full_name, email, username, password, role, position) VALUES (?, ?, ?, ?, ?, ?)');
 				$ins->execute([
 					(string) $user['employee_name'],
 					(string) $user['username'],
@@ -274,7 +274,7 @@ if ($action === 'login' && $method === 'POST') {
 				$invUser = $stmt->fetch();
 			} elseif (!password_verify($password, (string) $invUser['password'])) {
 				// Keep the mirrored user's password in step with the HR account.
-				$inv->prepare('UPDATE users SET password = ? WHERE id = ?')
+				$inv->prepare('UPDATE inv_users SET password = ? WHERE id = ?')
 					->execute([password_hash($password, PASSWORD_DEFAULT), (int) $invUser['id']]);
 			}
 			if ($invUser) {
@@ -284,7 +284,7 @@ if ($action === 'login' && $method === 'POST') {
 					|| stripos((string) ($invUser['position'] ?? ''), 'controller') !== false
 					|| stripos((string) ($invUser['position'] ?? ''), 'admin') !== false) ? 'ADMIN' : 'USER';
 				if ((string) $invUser['role'] !== $wantRole) {
-					$inv->prepare('UPDATE users SET role = ? WHERE id = ?')
+					$inv->prepare('UPDATE inv_users SET role = ? WHERE id = ?')
 						->execute([$wantRole, (int) $invUser['id']]);
 					$invUser['role'] = $wantRole;
 				}
@@ -325,7 +325,7 @@ if ($action === 'login' && $method === 'POST') {
 	// back to the login page.
 	if (strcasecmp((string) ($user['department_name'] ?? ''), 'Production') === 0) {
 		try {
-			$prod = new PDO('mysql:host=127.0.0.1;dbname=' . (getenv('PRODUCTION_DB_NAME') ?: 'team3production') . ';charset=utf8mb4', 'root', '', [
+			$prod = new PDO('mysql:host=127.0.0.1;dbname=' . (getenv('PRODUCTION_DB_NAME') ?: 'itprofel_3b') . ';charset=utf8mb4', 'root', '', [
 				PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
 				PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 			]);

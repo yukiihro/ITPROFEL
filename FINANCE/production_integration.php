@@ -7,7 +7,7 @@ function getProductionDB(): PDO
     if ($pdo instanceof PDO) return $pdo;
 
     $host = getenv('PRODUCTION_DB_HOST') ?: '127.0.0.1';
-    $name = getenv('PRODUCTION_DB_NAME') ?: 'team3production';
+    $name = getenv('PRODUCTION_DB_NAME') ?: 'itprofel_3b';
     $user = getenv('PRODUCTION_DB_USER') ?: 'root';
     $pass = getenv('PRODUCTION_DB_PASSWORD') ?: '';
     $pdo = new PDO(
@@ -93,8 +93,8 @@ function reconcileProductionToFinance(): int
         // Accounts Payable mirror: one internal supplier for production costs,
         // created on first use.
         $supplierName = 'Production Department';
-        $supSel = $finance->prepare('SELECT supplier_id FROM suppliers WHERE supplier_name = ? LIMIT 1');
-        $supIns = $finance->prepare('INSERT INTO suppliers (supplier_name) VALUES (?)');
+        $supSel = $finance->prepare('SELECT supplier_id FROM fin_suppliers WHERE supplier_name = ? LIMIT 1');
+        $supIns = $finance->prepare('INSERT INTO fin_suppliers (supplier_name) VALUES (?)');
         $supSel->execute([$supplierName]);
         $supplierId = (int)($supSel->fetchColumn() ?: 0);
         if ($supplierId === 0) {

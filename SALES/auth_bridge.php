@@ -59,7 +59,7 @@ try {
 
     $stmt = $pdo->prepare("
         SELECT user_id, full_name, username, password, role, status, avatar_path
-        FROM users
+        FROM sal_users
         WHERE username = ?
           AND role IN ('Sales Admin', 'Sales Staff')
         LIMIT 1
@@ -73,7 +73,7 @@ try {
         respond(['ok' => false, 'message' => 'This Sales account is inactive.'], 403);
     }
 
-    $pdo->prepare('UPDATE users SET last_login = NOW() WHERE user_id = ?')
+    $pdo->prepare('UPDATE sal_users SET last_login = NOW() WHERE user_id = ?')
         ->execute([(int)$user['user_id']]);
 } catch (PDOException $exception) {
     error_log('Sales login bridge database error: ' . $exception->getMessage());

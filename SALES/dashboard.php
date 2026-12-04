@@ -9,7 +9,7 @@ $openQuotations = (int)$pdo->query("SELECT COUNT(*) FROM sales_quotations WHERE 
 $requests = (int)$pdo->query("SELECT COUNT(*) FROM customer_order_requests WHERE status='Pending Quotation'")->fetchColumn();
 $ordersInProgress = (int)$pdo->query("SELECT COUNT(*) FROM sales_orders WHERE status IN('Pending','Processing','Invoiced')")->fetchColumn();
 $stockoutApprovals = (int)$pdo->query("SELECT COUNT(*) FROM inventory_stockout_approvals WHERE request_status='Stocked Out'")->fetchColumn();
-$teamSalesStock = (float)$pdo->query("SELECT COALESCE(SUM(stock_quantity),0) FROM inventory WHERE status='Active'")->fetchColumn();
+$teamSalesStock = (float)$pdo->query("SELECT COALESCE(SUM(stock_quantity),0) FROM sal_inventory WHERE status='Active'")->fetchColumn();
 $receivablesDue = (float)$pdo->query("SELECT COALESCE(SUM(GREATEST(total_amount-amount_paid,0)),0) FROM sales_invoices WHERE status NOT IN ('Paid','Returned')")->fetchColumn();
 $monthStart = date('Y-m-01');
 $nextMonthStart = date('Y-m-01', strtotime('first day of next month'));
@@ -37,7 +37,7 @@ $ordersPerPage = 8;
 $totalOrders = (int)$pdo->query('SELECT COUNT(*) FROM sales_orders')->fetchColumn();
 $totalOrderPages = max(1, (int)ceil($totalOrders / $ordersPerPage));
 $progressPage = max(1, min((int)($_GET['progress_page'] ?? 1), $totalOrderPages));
-$ordersStmt = $pdo->prepare("SELECT o.*,c.customer_name,(SELECT d.status FROM deliveries d WHERE d.order_id=o.so_id ORDER BY d.del_id DESC LIMIT 1) delivery_status,(SELECT i.invoice_no FROM sales_invoices i WHERE i.order_id=o.so_id LIMIT 1) invoice_no FROM sales_orders o JOIN customers c ON c.cus_id=o.customer_id ORDER BY o.so_id DESC LIMIT :limit OFFSET :offset");
+$ordersStmt = $pdo->prepare("SELECT o.*,c.customer_name,(SELECT d.status FROM sal_deliveries d WHERE d.order_id=o.so_id ORDER BY d.del_id DESC LIMIT 1) delivery_status,(SELECT i.invoice_no FROM sales_invoices i WHERE i.order_id=o.so_id LIMIT 1) invoice_no FROM sales_orders o JOIN customers c ON c.cus_id=o.customer_id ORDER BY o.so_id DESC LIMIT :limit OFFSET :offset");
 $ordersStmt->bindValue(':limit', $ordersPerPage, PDO::PARAM_INT);
 $ordersStmt->bindValue(':offset', ($progressPage - 1) * $ordersPerPage, PDO::PARAM_INT);
 $ordersStmt->execute();

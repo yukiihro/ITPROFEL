@@ -116,7 +116,7 @@ function syncSalesOrderCompletion(PDO $pdo, int $orderId): void
             ) AS is_paid,
             EXISTS(
                 SELECT 1
-                FROM deliveries
+                FROM sal_deliveries
                 WHERE order_id = ?
                   AND status = 'Delivered'
             ) AS is_delivered
@@ -502,7 +502,7 @@ function createPurchaseOrderFromQuotation(PDO $pdo, int $quotationId): ?string {
     $quotation = $q->fetch();
     if (!$quotation) return null;
 
-    $exists = $pdo->prepare('SELECT po_no FROM purchase_orders WHERE quotation_id = ? LIMIT 1');
+    $exists = $pdo->prepare('SELECT po_no FROM sal_purchase_orders WHERE quotation_id = ? LIMIT 1');
     $exists->execute([$quotationId]);
     $existing = $exists->fetchColumn();
     if ($existing) return $existing;
@@ -510,7 +510,7 @@ function createPurchaseOrderFromQuotation(PDO $pdo, int $quotationId): ?string {
     $pdo->beginTransaction();
     try {
         $poNo = nextDocNo($pdo, 'purchase_orders', 'PO-', 4000);
-        $pdo->prepare("INSERT INTO purchase_orders
+        $pdo->prepare("INSERT INTO sal_purchase_orders
             (po_no, quotation_id, customer_id, product_code, size, inventory_product_id, quantity, total_amount, order_date, status)
             VALUES (?,?,?,?,?,?,?,?,CURDATE(),'Open')")
             ->execute([
@@ -654,7 +654,7 @@ function notifySalesAdminsInventoryApproved(
 ): void {
     $admins = $salesDb->query("
         SELECT user_id
-        FROM users
+        FROM sal_users
         WHERE role = 'Sales Admin' AND status = 'Active'
     ")->fetchAll(PDO::FETCH_COLUMN);
     $insert = $salesDb->prepare("
@@ -685,7 +685,7 @@ function notifySalesAdminsPendingApproval(
 ): void {
     $admins = $salesDb->query("
         SELECT user_id
-        FROM users
+        FROM sal_users
         WHERE role = 'Sales Admin' AND status = 'Active'
     ")->fetchAll(PDO::FETCH_COLUMN);
     $insert = $salesDb->prepare("
@@ -1024,7 +1024,7 @@ function syncInventoryStockouts(PDO $salesDb): int
 
             if ($shouldAddStock) {
                 $salesDb->prepare("
-                    INSERT INTO inventory (product_code, product_name, unit, stock_quantity, status)
+                    INSERT INTO sal_inventory (product_code, product_name, unit, stock_quantity, status)
                     VALUES (?, ?, ?, ?, 'Active')
                     ON DUPLICATE KEY UPDATE
                         product_name = VALUES(product_name),
@@ -1145,7 +1145,7 @@ function syncInventoryStockouts(PDO $salesDb): int
                 ]);
 
                 $salesDb->prepare("
-                    INSERT INTO inventory (product_code, product_name, unit, stock_quantity, status)
+                    INSERT INTO sal_inventory (product_code, product_name, unit, stock_quantity, status)
                     VALUES (?, ?, ?, ?, 'Active')
                     ON DUPLICATE KEY UPDATE
                         product_name = VALUES(product_name),
@@ -1175,7 +1175,7 @@ function syncInventoryStockouts(PDO $salesDb): int
         if ($stmt->rowCount() > 0) {
             $inserted++;
             $salesDb->prepare("
-                INSERT INTO inventory (product_code, product_name, unit, stock_quantity, status)
+                INSERT INTO sal_inventory (product_code, product_name, unit, stock_quantity, status)
                 VALUES (?, ?, ?, ?, 'Active')
                 ON DUPLICATE KEY UPDATE
                     product_name = VALUES(product_name),
@@ -1215,7 +1215,7 @@ function approveTeamSalesStockout(PDO $salesDb, int $approvalId, int $userId): s
         }
 
         $upsert = $salesDb->prepare("
-            INSERT INTO inventory
+            INSERT INTO sal_inventory
                 (product_code, product_name, unit, stock_quantity, status)
             VALUES (?, ?, ?, ?, 'Active')
             ON DUPLICATE KEY UPDATE
@@ -1267,7 +1267,7 @@ function getTeamSalesInventory(PDO $salesDb, string $productCode): ?array
 {
     $stmt = $salesDb->prepare("
         SELECT *
-        FROM inventory
+        FROM sal_inventory
         WHERE product_code = ?
           AND status = 'Active'
         LIMIT 1
@@ -1284,7 +1284,7 @@ function getTeamSalesInventory(PDO $salesDb, string $productCode): ?array
 function deductTeamSalesInventory(PDO $salesDb, string $productCode, float $quantity): void
 {
     $stmt = $salesDb->prepare("
-        UPDATE inventory
+        UPDATE sal_inventory
         SET stock_quantity = stock_quantity - ?, last_updated = NOW()
         WHERE product_code = ?
           AND status = 'Active'
@@ -1325,7 +1325,7 @@ function convertOrderToDelivery(PDO $pdo, int $orderId): string
 
         $dup = $pdo->prepare("
             SELECT delivery_no
-            FROM deliveries
+            FROM sal_deliveries
             WHERE order_id = ?
             LIMIT 1
         ");
@@ -1347,7 +1347,7 @@ function convertOrderToDelivery(PDO $pdo, int $orderId): string
         $deliveryNo = nextDocNo($pdo, 'deliveries', 'DEL-', 700);
 
         $pdo->prepare("
-            INSERT INTO deliveries
+            INSERT INTO sal_deliveries
                 (delivery_no, order_id, delivery_date, status, inventory_deducted)
             VALUES (?, ?, CURDATE(), 'Preparing', 1)
         ")->execute([$deliveryNo, $orderId]);

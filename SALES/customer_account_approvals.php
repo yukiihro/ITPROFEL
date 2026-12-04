@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->beginTransaction();
             $stmt = $pdo->prepare("
                 SELECT u.user_id, u.customer_id, u.full_name
-                FROM users u
+                FROM sal_users u
                 WHERE u.user_id = ? AND u.role = 'Customer' AND u.account_status = 'Pending'
                 FOR UPDATE
             ");
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $approved = $decision === 'approve';
                 $accountStatus = $approved ? 'Approved' : 'Rejected';
                 $userStatus = $approved ? 'Active' : 'Inactive';
-                $pdo->prepare('UPDATE users SET account_status = ?, status = ? WHERE user_id = ?')
+                $pdo->prepare('UPDATE sal_users SET account_status = ?, status = ? WHERE user_id = ?')
                     ->execute([$accountStatus, $userStatus, $userId]);
                 $pdo->prepare('UPDATE customers SET status = ? WHERE cus_id = ?')
                     ->execute([$userStatus, (int)$account['customer_id']]);
@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $accounts = $pdo->query("
     SELECT u.user_id, u.full_name, u.username, u.created_at,
            c.customer_code, c.email, c.phone, c.address, c.city, c.province
-    FROM users u
+    FROM sal_users u
     JOIN customers c ON c.cus_id = u.customer_id
     WHERE u.role = 'Customer' AND u.account_status = 'Pending'
     ORDER BY u.created_at ASC, u.user_id ASC

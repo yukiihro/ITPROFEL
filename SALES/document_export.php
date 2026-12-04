@@ -55,7 +55,7 @@ if ($type === 'invoice') {
         SELECT d.delivery_no, d.delivery_date, d.status,
                o.order_no, o.product_code, o.quantity,
                c.customer_name, c.customer_code, c.phone, c.email, c.address, c.city, c.province
-        FROM deliveries d
+        FROM sal_deliveries d
         JOIN sales_orders o ON o.so_id = d.order_id
         JOIN customers c ON c.cus_id = o.customer_id
         WHERE d.del_id = ?

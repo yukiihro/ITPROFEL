@@ -18,7 +18,7 @@ if($action==="complete"){
   if($accepted+$rejected!==(int)$qc["produced_qty"])fail_in_tx($pdo,"Accepted + rejected must equal the {$qc['produced_qty']} pairs produced.");
   $s=$pdo->prepare("SELECT * FROM production_orders WHERE order_id=?");$s->execute([$qc["order_id"]]);$order=$s->fetch();
   if(!$order||$order["status"]!=="quality_check")fail_in_tx($pdo,"This order is not waiting for quality check.",409);
-  $s=$pdo->prepare("SELECT i.item_code FROM products p JOIN items i ON i.id=p.item_id WHERE p.product_id=?");$s->execute([$order["product_id"]]);$itemCode=$s->fetchColumn();
+  $s=$pdo->prepare("SELECT i.item_code FROM products p JOIN prod_items i ON i.id=p.item_id WHERE p.product_id=?");$s->execute([$order["product_id"]]);$itemCode=$s->fetchColumn();
   if(!$itemCode)fail_in_tx($pdo,"This product is not linked to an Inventory finished-good item.",409);
   $pn=$pdo->prepare("SELECT product_name FROM products WHERE product_id=?");$pn->execute([$order["product_id"]]);
   $sz=inventory_item_for_size($pdo,(string)$pn->fetchColumn(),$order["shoe_size_cm"]);if($sz)$itemCode=$sz["item_code"];

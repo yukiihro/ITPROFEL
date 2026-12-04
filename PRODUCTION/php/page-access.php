@@ -13,7 +13,7 @@ $supervisor = (($user['role'] ?? '') === 'production_supervisor');
 $access = [];
 try {
     $fin = new PDO(
-        'mysql:host=127.0.0.1;dbname=finance_hr;charset=utf8mb4',
+        'mysql:host=127.0.0.1;dbname=itprofel_3b;charset=utf8mb4',
         'root',
         '',
         [

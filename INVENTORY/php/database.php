@@ -3,7 +3,7 @@
 
 
 $host = '127.0.0.1';
-$dbname = 'inventory_system';
+$dbname = 'itprofel_3b';
 $dbuser = 'root';
 $dbpass = '';
 $charset = 'utf8mb4';
@@ -39,7 +39,7 @@ try {
 } catch (PDOException $e) {
     json_response([
         'success' => false,
-        'message' => 'Database connection failed. Make sure MySQL/MariaDB is running and the database "inventory_system" exists.'
+        'message' => 'Database connection failed. Make sure MySQL/MariaDB is running and the database "itprofel_3b" exists.'
     ], 500);
 }
 
@@ -498,7 +498,7 @@ function ensure_user_fields($pdo)
     static $ready = false;
     if ($ready) return;
     try {
-        $pdo->exec("ALTER TABLE users ADD COLUMN position VARCHAR(120) NULL AFTER role");
+        $pdo->exec("ALTER TABLE inv_users ADD COLUMN position VARCHAR(120) NULL AFTER role");
     } catch (PDOException $e) {
     }
     try {
@@ -516,7 +516,7 @@ function ensure_user_fields($pdo)
     ];
     foreach ($map as $name => $pos) {
         try {
-            $q = $pdo->prepare("UPDATE users SET position=? WHERE full_name=? AND (position IS NULL OR position='')");
+            $q = $pdo->prepare("UPDATE inv_users SET position=? WHERE full_name=? AND (position IS NULL OR position='')");
             $q->execute([$pos, $name]);
         } catch (PDOException $e) {
         }
@@ -526,7 +526,7 @@ function ensure_user_fields($pdo)
 
 function user_position($pdo, $userId)
 {
-    $q = $pdo->prepare("SELECT full_name,username,email,COALESCE(position,'') position FROM users WHERE id=? LIMIT 1");
+    $q = $pdo->prepare("SELECT full_name,username,email,COALESCE(position,'') position FROM inv_users WHERE id=? LIMIT 1");
     $q->execute([(int)$userId]);
     $u = $q->fetch();
     if (!$u) return '';
@@ -551,7 +551,7 @@ function can_control_session($pdo)
 }
 function infer_user_team($pdo, $userId)
 {
-    $q = $pdo->prepare("SELECT full_name,username,email,COALESCE(position,'') position FROM users WHERE id=? LIMIT 1");
+    $q = $pdo->prepare("SELECT full_name,username,email,COALESCE(position,'') position FROM inv_users WHERE id=? LIMIT 1");
     $q->execute([(int)$userId]);
     $u = $q->fetch();
     $src = strtolower(trim(($u['full_name'] ?? '') . ' ' . ($u['username'] ?? '') . ' ' . ($u['email'] ?? '') . ' ' . ($u['position'] ?? '')));
@@ -584,7 +584,7 @@ function ensure_sales_return_tables(PDO $pdo)
     static $ready = false;
     if ($ready) return;
     $ready = true;
-    $pdo->exec("CREATE TABLE IF NOT EXISTS sales_returns (
+    $pdo->exec("CREATE TABLE IF NOT EXISTS inv_sales_returns (
         id INT AUTO_INCREMENT PRIMARY KEY,
         return_number VARCHAR(80) NOT NULL UNIQUE,
         sales_reference VARCHAR(100) NOT NULL DEFAULT '',
@@ -619,20 +619,20 @@ function ensure_sales_return_tables(PDO $pdo)
     // CREATE TABLE IF NOT EXISTS does not update an older table. Keep existing
     // installations compatible by adding the receiver fields when missing.
     $salesReturnColumns = [];
-    $columnQuery = $pdo->query("SHOW COLUMNS FROM sales_returns");
+    $columnQuery = $pdo->query("SHOW COLUMNS FROM inv_sales_returns");
     foreach ($columnQuery->fetchAll(PDO::FETCH_ASSOC) as $column) {
         $salesReturnColumns[$column['Field']] = true;
     }
     // Older installations may have created sales_returns before audit timestamps
     // were introduced. Add every column used by the list and receiving workflow.
     if (!isset($salesReturnColumns['created_at'])) {
-        $pdo->exec("ALTER TABLE sales_returns ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP");
+        $pdo->exec("ALTER TABLE inv_sales_returns ADD COLUMN created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP");
     }
     if (!isset($salesReturnColumns['received_at'])) {
-        $pdo->exec("ALTER TABLE sales_returns ADD COLUMN received_at DATETIME NULL");
+        $pdo->exec("ALTER TABLE inv_sales_returns ADD COLUMN received_at DATETIME NULL");
     }
     if (!isset($salesReturnColumns['received_by'])) {
-        $pdo->exec("ALTER TABLE sales_returns ADD COLUMN received_by INT NULL");
+        $pdo->exec("ALTER TABLE inv_sales_returns ADD COLUMN received_by INT NULL");
     }
 
 }
@@ -686,7 +686,7 @@ function create_notification($pdo, $title, $message, $type = 'transaction', $act
 }
 function create_notification_for_admins($pdo, $title, $message, $type = 'transaction', $actor_user_id = null)
 {
-    $s = $pdo->query("SELECT id FROM users WHERE role='ADMIN'");
+    $s = $pdo->query("SELECT id FROM inv_users WHERE role='ADMIN'");
     foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $adminId) {
         if ((int)$adminId === (int)$actor_user_id) continue;
         create_notification($pdo, $title, $message, $type, $actor_user_id, (int)$adminId);
@@ -703,7 +703,7 @@ function create_notification_for_team($pdo, $team, $title, $message, $type = 'tr
     $team = trim((string)$team);
     if ($team === '') return;
     $like = '%' . strtolower($team) . '%';
-    $s = $pdo->prepare("SELECT id FROM users WHERE LOWER(CONCAT_WS(' ',full_name,username,email)) LIKE ?");
+    $s = $pdo->prepare("SELECT id FROM inv_users WHERE LOWER(CONCAT_WS(' ',full_name,username,email)) LIKE ?");
     $s->execute([$like]);
     foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $uid) {
         if ((int)$uid === (int)$actor_user_id) continue;
@@ -714,7 +714,7 @@ function create_notification_for_email($pdo, $email, $title, $message, $type = '
 {
     $email = trim((string)$email);
     if ($email === '') return;
-    $s = $pdo->prepare("SELECT id FROM users WHERE LOWER(email)=LOWER(?) LIMIT 20");
+    $s = $pdo->prepare("SELECT id FROM inv_users WHERE LOWER(email)=LOWER(?) LIMIT 20");
     $s->execute([$email]);
     foreach ($s->fetchAll(PDO::FETCH_COLUMN) as $uid) {
         if ((int)$uid === (int)$actor_user_id) continue;

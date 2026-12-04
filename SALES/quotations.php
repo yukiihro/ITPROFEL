@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } else {
 
-            $priceStmt = $pdo->prepare("SELECT unit_price FROM inventory WHERE BINARY product_code = BINARY ? AND status = 'Active' LIMIT 1");
+            $priceStmt = $pdo->prepare("SELECT unit_price FROM sal_inventory WHERE BINARY product_code = BINARY ? AND status = 'Active' LIMIT 1");
             $priceStmt->execute([$request['product_code']]);
             $unitPrice = $priceStmt->fetchColumn();
 
@@ -356,7 +356,7 @@ $sql = "
 
         (
             SELECT po.po_no
-            FROM purchase_orders po
+            FROM sal_purchase_orders po
             WHERE po.quotation_id = q.sq_id
             LIMIT 1
         ) AS po_no
@@ -417,7 +417,7 @@ $requests = $pdo->query("
     FROM customer_order_requests r
     JOIN customers c
         ON c.cus_id = r.customer_id
-    LEFT JOIN inventory i
+    LEFT JOIN sal_inventory i
         ON BINARY i.product_code = BINARY r.product_code
     WHERE r.status = 'Pending Quotation'
     ORDER BY r.req_id DESC

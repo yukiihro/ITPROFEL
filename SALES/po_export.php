@@ -29,7 +29,7 @@ $st = $pdo->prepare("
         c.email,
         c.payment_terms
 
-    FROM purchase_orders po
+    FROM sal_purchase_orders po
 
     JOIN sales_quotations q 
         ON q.sq_id = po.quotation_id

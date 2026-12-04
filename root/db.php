@@ -8,7 +8,7 @@ function db(): PDO
     if ($pdo instanceof PDO) return $pdo;
 
     $host = '127.0.0.1';
-    $name = 'finance_hr';   // ← must match your phpMyAdmin DB name
+    $name = 'itprofel_3b';  // ← centralized database shared by every module
     $user = 'root';
     $pass = '';             // XAMPP default — change if you set a MySQL password
 

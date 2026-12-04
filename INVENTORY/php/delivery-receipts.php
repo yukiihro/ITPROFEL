@@ -78,7 +78,7 @@ if ($action === "list") {
           JOIN requests r ON r.id=dr.request_id
           LEFT JOIN request_items ri ON ri.request_id=r.id
           LEFT JOIN items i ON i.id=ri.item_id
-          LEFT JOIN users u ON u.id=r.requested_by
+          LEFT JOIN inv_users u ON u.id=r.requested_by
           WHERE d.status='Delivered' AND COALESCE(r.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND COALESCE(d.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND COALESCE(dr.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND COALESCE(r.remarks,'') NOT LIKE '%sample%' AND COALESCE(d.remarks,'') NOT LIKE '%sample%' AND COALESCE(dr.remarks,'') NOT LIKE '%sample%' AND COALESCE(r.request_number,'') NOT LIKE 'REQ-DEMO-%'";
     $p = [];
     if (!$control && (int)($_SESSION["user_id"] ?? 0) > 0) {
@@ -123,7 +123,7 @@ if ($action === "details") {
                       FROM delivery_receipts dr
                       JOIN deliveries d ON d.id=dr.delivery_id
                       JOIN requests r ON r.id=dr.request_id
-                      LEFT JOIN users u ON u.id=r.requested_by
+                      LEFT JOIN inv_users u ON u.id=r.requested_by
                       WHERE dr.id=?");
     $s->execute([$id]);
     $dr = $s->fetch();

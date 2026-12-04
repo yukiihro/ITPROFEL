@@ -226,7 +226,7 @@ try {
     unset($request);
 } catch (Throwable $e) {
     error_log('Inventory conversion link query: ' . $e->getMessage());
-    reply(500, ['success'=>false, 'message'=>'Procurement integration table missing. Import 01_inventory_request_pr_links.sql in uniprocur2.']);
+    reply(500, ['success'=>false, 'message'=>'Procurement integration table missing. Import 01_inventory_request_pr_links.sql in itprofel_3b.']);
 }
 if (empty($_SESSION['inventory_conversion_csrf'])) {
     $_SESSION['inventory_conversion_csrf'] = bin2hex(random_bytes(32));

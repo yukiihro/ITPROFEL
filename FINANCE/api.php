@@ -79,7 +79,7 @@ function syncAccountsPayablePayments(PDO $pdo): int
         "SELECT ap.ap_id, ap.invoice_no, ap.amount, ap.payment_id,
                 COALESCE(s.supplier_name, '') AS vendor
            FROM accounts_payable ap
-           LEFT JOIN suppliers s ON s.supplier_id = ap.supplier_id
+           LEFT JOIN fin_suppliers s ON s.supplier_id = ap.supplier_id
           WHERE LOWER(TRIM(COALESCE(ap.status, ''))) <> 'paid'
           ORDER BY ap.ap_id"
     )->fetchAll(PDO::FETCH_ASSOC);
@@ -512,7 +512,7 @@ function loadState(): array
                          ELSE ar.status
                     END AS status
              FROM accounts_receivable ar
-             LEFT JOIN customers c ON c.customer_id = ar.customer_id
+             LEFT JOIN fin_customers c ON c.customer_id = ar.customer_id
              ORDER BY ar.ar_id DESC"
         )->fetchAll()),
         'payables' => array_map(static function (array $row) use ($apProgress): array {
@@ -535,7 +535,7 @@ function loadState(): array
                          THEN 'Unpaid'
                          ELSE ap.status END AS status
              FROM accounts_payable ap
-             LEFT JOIN suppliers s ON s.supplier_id = ap.supplier_id
+             LEFT JOIN fin_suppliers s ON s.supplier_id = ap.supplier_id
              ORDER BY ap.ap_id DESC"
         )->fetchAll()),
         'cashBank' => array_map(static function (array $row) use ($cashBankComputed): array {
@@ -991,7 +991,7 @@ if ($action === 'sales_collection' && $method === 'POST') {
             "SELECT ar.ar_id, ar.invoice_no, ar.amount, ar.sales_id,
                     COALESCE(c.customer_name, '') AS customer
              FROM accounts_receivable ar
-             LEFT JOIN customers c ON c.customer_id = ar.customer_id
+             LEFT JOIN fin_customers c ON c.customer_id = ar.customer_id
              WHERE ar.sales_id = ? LIMIT 1"
         );
         $ar->execute([$salesInvoiceId]);
@@ -1460,8 +1460,8 @@ if ($action === 'state' && $method === 'POST') {
                  (customer_id, invoice_no, amount, due_date, status, sales_id, expense_id, payment_id)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             );
-            $selCust = $pdo->prepare('SELECT customer_id FROM customers WHERE customer_name = ? LIMIT 1');
-            $newCust = $pdo->prepare('INSERT INTO customers (customer_name) VALUES (?)');
+            $selCust = $pdo->prepare('SELECT customer_id FROM fin_customers WHERE customer_name = ? LIMIT 1');
+            $newCust = $pdo->prepare('INSERT INTO fin_customers (customer_name) VALUES (?)');
             foreach ($state['receivables'] as $r) {
                 $invoiceNo = trim((string)($r['invoice'] ?? ''));
                 $link = $refLink[$invoiceNo] ?? null;
@@ -1517,8 +1517,8 @@ if ($action === 'state' && $method === 'POST') {
                 'INSERT INTO accounts_payable (supplier_id, invoice_no, po_number, amount, cost_of_goods, due_date, status, payment_id)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             );
-            $selSup = $pdo->prepare('SELECT supplier_id FROM suppliers WHERE supplier_name = ? LIMIT 1');
-            $newSup = $pdo->prepare('INSERT INTO suppliers (supplier_name) VALUES (?)');
+            $selSup = $pdo->prepare('SELECT supplier_id FROM fin_suppliers WHERE supplier_name = ? LIMIT 1');
+            $newSup = $pdo->prepare('INSERT INTO fin_suppliers (supplier_name) VALUES (?)');
             foreach ($state['payables'] as $p) {
                 $vendorName = trim((string)($p['vendor'] ?? ''));
                 $supId      = 0;
@@ -1909,7 +1909,7 @@ if ($action === 'notifications' && $method === 'GET') {
         FROM audit_trail at
         JOIN accounts a ON a.account_id = at.user_id
         JOIN employees e ON e.employee_id = a.employee_id
-        LEFT JOIN notification_reads nr ON nr.log_id = at.log_id AND nr.user_id = ?
+        LEFT JOIN fin_notification_reads nr ON nr.log_id = at.log_id AND nr.user_id = ?
         WHERE e.department = 1
           AND at.action NOT IN ('login', 'logout')
           AND at.module <> 'store' -- background state-sync rows, not user changes
@@ -2031,14 +2031,14 @@ if ($action === 'notifications.markRead' && $method === 'POST') {
 
     $pdo = db();
     if ($ids) {
-        $stmt = $pdo->prepare('INSERT IGNORE INTO notification_reads (user_id, log_id) VALUES (?, ?)');
+        $stmt = $pdo->prepare('INSERT IGNORE INTO fin_notification_reads (user_id, log_id) VALUES (?, ?)');
         foreach ($ids as $logId) {
             if ($logId > 0) $stmt->execute([(int)$u['id'], $logId]);
         }
     } else {
         // Mark-all: persist every audit row this user can currently see.
         $pdo->prepare("
-            INSERT IGNORE INTO notification_reads (user_id, log_id)
+            INSERT IGNORE INTO fin_notification_reads (user_id, log_id)
             SELECT ?, at.log_id
             FROM audit_trail at
             JOIN accounts a ON a.account_id = at.user_id
@@ -2158,7 +2158,7 @@ function quotationDb(): PDO
     static $pdo = null;
     if ($pdo === null) {
         $pdo = new PDO(
-            'mysql:host=127.0.0.1;dbname=uniprocur2;charset=utf8mb4',
+            'mysql:host=127.0.0.1;dbname=itprofel_3b;charset=utf8mb4',
             'root',
             '',
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]

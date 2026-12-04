@@ -28,7 +28,7 @@ if (($_GET['ajax'] ?? '') === 'transactions') {
           FROM sales_quotations q WHERE q.customer_id = :c1
         UNION ALL
         SELECT 'Purchase Order', p.po_no, p.order_date, p.total_amount, p.status, p.created_at
-          FROM purchase_orders p WHERE p.customer_id = :c2
+          FROM sal_purchase_orders p WHERE p.customer_id = :c2
         UNION ALL
         SELECT 'Sales Order', o.order_no, o.order_date, o.total_amount, o.status, o.created_at
           FROM sales_orders o WHERE o.customer_id = :c3

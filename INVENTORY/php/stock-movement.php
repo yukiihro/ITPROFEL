@@ -1,7 +1,7 @@
 <?php
 require_once "database.php";
 require_login();
-$sql = "SELECT sm.id,sm.item_id,sm.warehouse_id,sm.date,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,sm.movement_type,sm.quantity,sm.reference_number,u.username,sm.remarks FROM stock_movements sm JOIN items i ON i.id=sm.item_id JOIN warehouses w ON w.id=sm.warehouse_id LEFT JOIN users u ON u.id=sm.user_id WHERE 1=1";
+$sql = "SELECT sm.id,sm.item_id,sm.warehouse_id,sm.date,i.item_code,i.item_name,i.item_type,i.size,w.warehouse_name,sm.movement_type,sm.quantity,sm.reference_number,u.username,sm.remarks FROM stock_movements sm JOIN items i ON i.id=sm.item_id JOIN warehouses w ON w.id=sm.warehouse_id LEFT JOIN inv_users u ON u.id=sm.user_id WHERE 1=1";
 $p = [];
 if (!empty($_GET["item_id"])) {
     $sql .= " AND sm.item_id=?";

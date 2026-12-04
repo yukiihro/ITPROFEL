@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
     try {
         $stmt = $pdo->prepare("
             SELECT po.*, q.quotation_no, c.customer_name
-            FROM purchase_orders po
+            FROM sal_purchase_orders po
             JOIN sales_quotations q ON q.sq_id = po.quotation_id
             JOIN customers c ON c.cus_id = po.customer_id
             WHERE po.po_id = ? AND po.status = 'Open'
@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reque
 
 $orders = $pdo->query("
     SELECT po.*, q.quotation_no, c.customer_name
-    FROM purchase_orders po
+    FROM sal_purchase_orders po
     JOIN sales_quotations q ON q.sq_id = po.quotation_id
     JOIN customers c ON c.cus_id = po.customer_id
     WHERE po.status <> 'Cancelled'

@@ -100,7 +100,7 @@ function resolve_request_inventory_item($pdo, $requestItem, $destination = "")
 }
 
 if ($action === "list") {
-    $sql = "SELECT r.*,COALESCE(NULLIF(u.full_name,''),NULLIF(r.requester_team,''),'—') requester,COALESCE(r.requester_team,'') requester_team,d.expected_days,d.status delivery_status,COUNT(ri.id) item_count FROM requests r LEFT JOIN users u ON u.id=r.requested_by LEFT JOIN deliveries d ON d.request_id=r.id LEFT JOIN request_items ri ON ri.request_id=r.id WHERE COALESCE(r.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND COALESCE(r.remarks,'') NOT LIKE '%sample%' AND COALESCE(r.request_number,'') NOT LIKE 'REQ-DEMO-%' AND NOT EXISTS (SELECT 1 FROM deliveries dx WHERE dx.request_id=r.id AND COALESCE(dx.remarks,'') LIKE '%sample%')";
+    $sql = "SELECT r.*,COALESCE(NULLIF(u.full_name,''),NULLIF(r.requester_team,''),'—') requester,COALESCE(r.requester_team,'') requester_team,d.expected_days,d.status delivery_status,COUNT(ri.id) item_count FROM requests r LEFT JOIN inv_users u ON u.id=r.requested_by LEFT JOIN deliveries d ON d.request_id=r.id LEFT JOIN request_items ri ON ri.request_id=r.id WHERE COALESCE(r.remarks,'') NOT LIKE '%DEMO SAMPLE%' AND COALESCE(r.remarks,'') NOT LIKE '%sample%' AND COALESCE(r.request_number,'') NOT LIKE 'REQ-DEMO-%' AND NOT EXISTS (SELECT 1 FROM deliveries dx WHERE dx.request_id=r.id AND COALESCE(dx.remarks,'') LIKE '%sample%')";
     $p = [];
 
     $sql .= " GROUP BY r.id ORDER BY r.created_at DESC";
@@ -121,7 +121,7 @@ if ($action === "list") {
 }
 
 if ($action === "rejected_items") {
-    $sql = "SELECT ri.id request_item_id,ri.request_id,ri.item_id,ri.item_name,ri.size,ri.quantity,ri.approved_quantity,ri.rejected_quantity,COALESCE(ri.rejection_reason,'') rejection_reason,ri.delivered_quantity,ri.accepted_quantity,ri.unit,ri.warehouse_id,w.warehouse_name,w.location,r.request_number,r.request_date,r.status request_status,r.destination,COALESCE(r.requester_team,'') requester_team,r.recipient_name,r.recipient_gmail,r.expected_receive_date,r.approved_at,u.full_name requester FROM request_items ri JOIN requests r ON r.id=ri.request_id LEFT JOIN users u ON u.id=r.requested_by LEFT JOIN warehouses w ON w.id=ri.warehouse_id WHERE ri.rejected_quantity>0";
+    $sql = "SELECT ri.id request_item_id,ri.request_id,ri.item_id,ri.item_name,ri.size,ri.quantity,ri.approved_quantity,ri.rejected_quantity,COALESCE(ri.rejection_reason,'') rejection_reason,ri.delivered_quantity,ri.accepted_quantity,ri.unit,ri.warehouse_id,w.warehouse_name,w.location,r.request_number,r.request_date,r.status request_status,r.destination,COALESCE(r.requester_team,'') requester_team,r.recipient_name,r.recipient_gmail,r.expected_receive_date,r.approved_at,u.full_name requester FROM request_items ri JOIN requests r ON r.id=ri.request_id LEFT JOIN inv_users u ON u.id=r.requested_by LEFT JOIN warehouses w ON w.id=ri.warehouse_id WHERE ri.rejected_quantity>0";
     $p = [];
     $sql .= " ORDER BY r.created_at DESC,ri.id DESC";
     $s = $pdo->prepare($sql);
@@ -335,7 +335,7 @@ if ($action === "create" || $action === "update") {
     $receive = null;
     $remarks = post_value("remarks");
     if ($destination === "") {
-        $u = $pdo->prepare("SELECT full_name,username,email FROM users WHERE id=? LIMIT 1");
+        $u = $pdo->prepare("SELECT full_name,username,email FROM inv_users WHERE id=? LIMIT 1");
         $u->execute([$_SESSION["user_id"]]);
         $usr = $u->fetch();
         $source = strtolower(($usr["full_name"] ?? "") . " " . ($usr["username"] ?? "") . " " . ($usr["email"] ?? ""));
@@ -443,7 +443,7 @@ if ($action === "approve") {
     $id = (int)post_value("id");
     $pdo->beginTransaction();
     try {
-        $s = $pdo->prepare("SELECT r.*,u.full_name requester_name FROM requests r LEFT JOIN users u ON u.id=r.requested_by WHERE r.id=? AND r.status='Pending' FOR UPDATE");
+        $s = $pdo->prepare("SELECT r.*,u.full_name requester_name FROM requests r LEFT JOIN inv_users u ON u.id=r.requested_by WHERE r.id=? AND r.status='Pending' FOR UPDATE");
         $s->execute([$id]);
         $req = $s->fetch();
         if (!$req) throw new Exception("Request is no longer pending.");
@@ -570,7 +570,7 @@ if ($action === "accept_delivery") {
             $remaining += max(0, (int)$it["quantity"] - (int)$it["inspection_accepted_quantity"]);
         }
         $pdo->prepare("UPDATE request_items SET accepted_quantity=inspection_accepted_quantity WHERE request_id=?")->execute([$d["request_id"]]);
-        $receiverQuery = $pdo->prepare("SELECT full_name FROM users WHERE id=? LIMIT 1");
+        $receiverQuery = $pdo->prepare("SELECT full_name FROM inv_users WHERE id=? LIMIT 1");
         $receiverQuery->execute([$_SESSION["user_id"]]);
         $receiver = (string)$receiverQuery->fetchColumn();
         // A complete physical shipment becomes Delivered after receipt confirmation.

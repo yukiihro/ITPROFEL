@@ -105,7 +105,7 @@ if ($action === "details") {
                         LEFT JOIN requests r ON r.id = sr.request_id
                         LEFT JOIN deliveries d ON d.id = sr.delivery_id
                         LEFT JOIN delivery_receipts dr ON dr.delivery_id = d.id
-                        LEFT JOIN users u ON u.id = sr.created_by
+                        LEFT JOIN inv_users u ON u.id = sr.created_by
                         WHERE sr.id = ? LIMIT 1");
     $s->execute([$id]);
     $rejection = $s->fetch(PDO::FETCH_ASSOC);

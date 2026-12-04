@@ -202,7 +202,7 @@ $sql = "
     JOIN sales_invoices i ON i.inv_id = s.invoice_id
     JOIN sales_orders o ON o.so_id = i.order_id
     JOIN customers c ON c.cus_id = s.customer_id
-    LEFT JOIN users reviewer ON reviewer.user_id = s.reviewed_by
+    LEFT JOIN sal_users reviewer ON reviewer.user_id = s.reviewed_by
 ";
 $params = [];
 if ($status !== 'All') {

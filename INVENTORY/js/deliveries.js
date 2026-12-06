@@ -267,7 +267,7 @@ var DeliveryPage = {
             var total = Number(x.qty_total || 0),
               remaining = Number(x.remaining_balance_total || 0);
             return (
-              '<tr><td>' +
+              '<tr><td><span class="status ' + statusClass + '">' + InventoryApp.esc(status) + '</span></td><td>' +
               (x.dr_id ? '<button class="action-btn dr-link" data-dr="' + x.dr_id + '">' + InventoryApp.esc(x.dr_number || "") + '</button>' : '—') +
               "</td><td>" +
               InventoryApp.esc(x.request_number) +
@@ -279,23 +279,17 @@ var DeliveryPage = {
               InventoryApp.esc(x.recipient_name || "") +
               "</td><td>" +
               InventoryApp.esc(itemText) +
-              "</td><td>" + InventoryApp.esc(sizeText) + "</td><td>" +
-              InventoryApp.qty(total) +
               "</td><td>" +
               InventoryApp.qty(remaining) +
               "</td><td>" +
               InventoryApp.esc(x.expected_days || "") +
-              '</td><td><span class="status ' +
-              statusClass +
-              '">' +
-              InventoryApp.esc(status) +
-              "</span></td><td>" +
+              "</td><td>" +
               action +
               "</td></tr>"
             );
           })
           .join("") ||
-        '<tr><td colspan="12" class="empty">No deliveries found.</td></tr>';
+        '<tr><td colspan="10" class="empty">No deliveries found.</td></tr>';
     }
     InventoryApp.session(function (r) {
       role = String(r.user.role || "USER").toUpperCase();

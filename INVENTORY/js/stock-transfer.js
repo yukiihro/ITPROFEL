@@ -253,11 +253,15 @@
                     : "low") +
                 '">' +
                 esc(x.status) +
-                "</span></td></tr>"
+                "</span></td><td>" +
+                (x.status === "Pending" && document.body.dataset.role === "ADMIN"
+                  ? '<button class="action-btn primary-action" data-approve="' + x.id + '">Approve</button> <button class="action-btn" data-reject="' + x.id + '">Reject</button>'
+                  : '<span class="muted">—</span>') +
+                "</td></tr>"
               );
             })
             .join("")
-        : '<tr><td colspan="4" class="empty">No transfer records found.</td></tr>';
+        : '<tr><td colspan="5" class="empty">No transfer records found.</td></tr>';
       document.querySelectorAll(".admin-only").forEach(function (el) {
         el.style.display = document.body.dataset.role === "ADMIN" ? "" : "none";
       });
@@ -315,6 +319,18 @@
     document.getElementById("transactionTable").onclick = function (e) {
       var b = e.target.closest("button");
       if (!b) return;
+      var approvalAction = b.dataset.approve ? "approve" : (b.dataset.reject ? "reject" : "");
+      if (approvalAction) {
+        var approvalText = approvalAction === "approve"
+          ? "Approve this transfer and update both warehouse balances?"
+          : "Reject this stock transfer request?";
+        if (!window.confirm(approvalText)) return;
+        req("php/stock-transfer.php", { action: approvalAction, id: b.dataset[approvalAction] }, "POST", function (r) {
+          InventoryApp.toast(r.message);
+          if (r.success) loadRows();
+        });
+        return;
+      }
       var id = b.dataset.edit || b.dataset.delete;
       if (!id) return;
       if (b.dataset.delete) {

@@ -80,6 +80,11 @@ var InventoryPage = {
         warehouse_id: document.getElementById("reportWarehouse").value,
         movement_type: document.getElementById("reportMovement").value,
       };
+      var todayCheck = new Date().toISOString().slice(0, 10);
+      if ((data.date_from && data.date_from > todayCheck) || (data.date_to && data.date_to > todayCheck)) {
+        InventoryApp.toast("Future dates are not allowed in inventory reports.");
+        return;
+      }
       if (data.date_from && data.date_to && data.date_from > data.date_to) {
         InventoryApp.toast("From date cannot be later than To date");
         return;
@@ -139,6 +144,17 @@ var InventoryPage = {
           String(x.getDate()).padStart(2, "0")
         );
       }
+      var todayValue = fmt(new Date());
+      from.max = todayValue;
+      to.max = todayValue;
+      from.addEventListener("change", function () {
+        if (from.value > todayValue) from.value = todayValue;
+        to.max = todayValue;
+        if (to.value > todayValue) to.value = todayValue;
+      });
+      to.addEventListener("change", function () {
+        if (to.value > todayValue) to.value = todayValue;
+      });
       if (!from.value) from.value = fmt(first);
       if (!to.value) to.value = fmt(d);
     }

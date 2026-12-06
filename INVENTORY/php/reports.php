@@ -5,6 +5,10 @@ require_admin();
 $type = $_GET["report_type"] ?? "inventory_summary";
 $from = $_GET["date_from"] ?? "";
 $to = $_GET["date_to"] ?? "";
+$today = date("Y-m-d");
+if (($from !== "" && $from > $today) || ($to !== "" && $to > $today)) {
+  json_response(["success" => false, "message" => "Future dates are not allowed in inventory reports."], 422);
+}
 $item = (int)($_GET["item_id"] ?? 0);
 $itype = $_GET["item_type"] ?? "";
 $wh = (int)($_GET["warehouse_id"] ?? 0);
@@ -287,4 +291,12 @@ if ($type === "monthly_summary") {
 foreach ($rows as &$rr) {
   if (isset($rr["item_type"])) $rr["size"] = $rr["item_type"] === "Raw Material" ? "----" : (($rr["size"] ?? "") !== "" ? $rr["size"] : "----");
 }
+foreach ($rows as &$reportRow) {
+  if (isset($reportRow["status"])) {
+    $normalized = strtolower(trim((string)$reportRow["status"]));
+    if ($normalized === "completed" || $normalized === "complete") $reportRow["status"] = "Complete";
+    elseif ($normalized === "pending") $reportRow["status"] = "Pending";
+  }
+}
+unset($reportRow);
 json_response(["success" => true, "title" => $title, "columns" => $cols, "rows" => $rows, "summary" => $summary]);

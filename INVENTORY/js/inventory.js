@@ -1129,7 +1129,9 @@ var InventoryApp = (function () {
                     x.item_type === "Raw Material" ? "----" : x.size || "----",
                   ) +
                   "</td><td>" +
-                  InventoryApp.esc(x.warehouse_name) +
+                  InventoryApp.esc(String(x.movement_type || "").indexOf("TRANSFER OUT") >= 0 ? x.warehouse_name : "—") +
+                  "</td><td>" +
+                  InventoryApp.esc(String(x.movement_type || "").indexOf("TRANSFER IN") >= 0 ? x.warehouse_name : "—") +
                   "</td><td>" +
                   InventoryApp.esc(x.movement_type) +
                   "</td><td>" +
@@ -1144,7 +1146,7 @@ var InventoryApp = (function () {
                 );
               })
               .join("") ||
-            '<tr><td colspan="9" class="empty">No movements.</td></tr>';
+            '<tr><td colspan="10" class="empty">No movements.</td></tr>';
         }
         document.getElementById("movementFilter").onclick = loadmv;
         document.getElementById("movementTypeFilter").onchange = renderMovement;

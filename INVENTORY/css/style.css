@@ -4225,3 +4225,80 @@ html
 .return-inspect-help { color:var(--muted); font-size:12px; margin:6px 0 12px; }
 @media(max-width:800px) { .return-line,.return-inspect-line { grid-template-columns:1fr 1fr; } .return-photo { width:100%; max-width:180px; } }
 .destination-filter-bar[hidden] { display:none !important; }
+
+
+/* Inventory usability refinements */
+.table-wrap { max-width: 100%; overflow-x: auto; }
+.table-wrap table { min-width: 720px; }
+.status { white-space: nowrap; }
+#deliveryTable td, #deliveryTable th { padding: 10px 12px; vertical-align: middle; }
+#deliveryTable .status { display: inline-flex; align-items: center; }
+#movementTable td, #movementTable th { white-space: nowrap; }
+#reportFrom, #reportTo { max-width: 180px; }
+@media (max-width: 760px) {
+  .filter-panel, .toolbar { gap: 8px; }
+  .filter-panel > *, .toolbar > * { max-width: 100%; }
+  .table-wrap { border-radius: 10px; }
+  #deliveryTable td, #deliveryTable th { padding: 8px; }
+}
+
+
+.date-range-container {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.date-range-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 140px;
+}
+
+.date-range-group label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
+}
+
+.date-range-group input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 13px;
+    background: white;
+}
+
+@media (max-width: 768px) {
+    .date-range-container {
+        width: 100%;
+    }
+
+    .date-range-group {
+        flex: 1;
+        min-width: 0;
+    }
+}
+
+
+/* Hide Actions column in Warehouse main table */
+body[data-page="warehouse"] .content > .table-wrap table th.admin-action-col,
+body[data-page="warehouse"] .content > .table-wrap table tbody td:last-child {
+    display: none !important;
+}
+
+
+/* Hide Actions column in Stock In */
+body[data-page="stock-in"] .table-wrap table thead th.admin-action-col,
+body[data-page="stock-in"] .table-wrap table tbody td:last-child {
+    display: none !important;
+}
+
+/* Hide Actions column in Stock Out */
+body[data-page="stock-out"] .table-wrap table thead th.admin-action-col,
+body[data-page="stock-out"] .table-wrap table tbody td:last-child {
+    display: none !important;
+}
+

@@ -73,6 +73,55 @@ function transfer_rows(PDO $pdo): array
 
 if ($action === "list") json_response(["success" => true, "rows" => transfer_rows($pdo)]);
 
+if ($action === "approve" || $action === "reject") {
+    require_admin();
+    $id = (int)post_value("id");
+    try {
+        $pdo->beginTransaction();
+        $q = $pdo->prepare("SELECT * FROM stock_transfers WHERE id=? FOR UPDATE");
+        $q->execute([$id]);
+        $transfer = $q->fetch();
+        if (!$transfer || $transfer["status"] !== "Pending") {
+            throw new Exception("This transfer is no longer pending approval.");
+        }
+        if ($action === "reject") {
+            $pdo->prepare("UPDATE stock_transfers SET status='Cancelled' WHERE id=?")->execute([$id]);
+            create_notification($pdo, "Stock Transfer Rejected", "A stock transfer request was rejected.", "stock-transfer", $_SESSION["user_id"]);
+            $pdo->commit();
+            json_response(["success" => true, "message" => "Stock transfer rejected."]);
+        }
+        $items = legacy_or_child_items($pdo, $transfer);
+        if (!$items) throw new Exception("No transfer items were found.");
+        foreach ($items as $it) {
+            $itemId = (int)$it["item_id"];
+            $qty = (float)$it["quantity"];
+            $q = $pdo->prepare("SELECT quantity FROM inventory WHERE item_id=? AND warehouse_id=? FOR UPDATE");
+            $q->execute([$itemId, (int)$transfer["from_warehouse"]]);
+            $stock = $q->fetchColumn();
+            if ($stock === false || (float)$stock < $qty) {
+                throw new Exception("Insufficient source warehouse stock for " . ($it["item_name"] ?? "an item") . ".");
+            }
+        }
+        foreach ($items as $it) {
+            $itemId = (int)$it["item_id"];
+            $qty = (float)$it["quantity"];
+            $pdo->prepare("UPDATE inventory SET quantity=quantity-? WHERE item_id=? AND warehouse_id=?")->execute([$qty, $itemId, (int)$transfer["from_warehouse"]]);
+            $pdo->prepare("INSERT INTO inventory(item_id,warehouse_id,quantity) VALUES(?,?,?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)")->execute([$itemId, (int)$transfer["to_warehouse"], $qty]);
+            $m = $pdo->prepare("INSERT INTO stock_movements(item_id,warehouse_id,movement_type,quantity,reference_number,remarks,date,user_id) VALUES(?,?,?,?,?,?,?,?)");
+            $m->execute([$itemId, (int)$transfer["from_warehouse"], "STOCK TRANSFER OUT", $qty, $transfer["transfer_number"], "Approved stock transfer - FROM warehouse", $transfer["date"], $_SESSION["user_id"]]);
+            $m->execute([$itemId, (int)$transfer["to_warehouse"], "STOCK TRANSFER IN", $qty, $transfer["transfer_number"], "Approved stock transfer - TO warehouse", $transfer["date"], $_SESSION["user_id"]]);
+        }
+        $pdo->prepare("UPDATE stock_transfers SET status='Delivered' WHERE id=?")->execute([$id]);
+        create_notification($pdo, "Stock Transfer Approved", "A stock transfer was approved and posted to both warehouses.", "stock-transfer", $_SESSION["user_id"]);
+        $pdo->commit();
+        json_response(["success" => true, "message" => "Transfer approved. Stock and movement records were updated."]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        json_response(["success" => false, "message" => $e->getMessage()], 422);
+    }
+}
+
+
 if (in_array($action, ["create", "update", "delete"], true)) {
     require_admin();
     try {
@@ -109,7 +158,7 @@ if (in_array($action, ["create", "update", "delete"], true)) {
         $to = (int)post_value("to_warehouse");
         $reason = post_value("reason");
         $remarks = post_value("remarks");
-        $status = "Delivered";
+        $status = "Pending";
         $rawItems = $_POST['items'] ?? '[]';
         $items = json_decode($rawItems, true);
         if (!is_array($items)) throw new Exception("Invalid transfer items.");
@@ -144,25 +193,6 @@ if (in_array($action, ["create", "update", "delete"], true)) {
             $ins->execute([$id, $it['item_id'], $it['quantity']]);
         }
 
-        if ($status === 'Delivered') {
-            foreach ($clean as $it) {
-                $itemId = $it['item_id'];
-                $qty = $it['quantity'];
-                $s = $pdo->prepare("SELECT quantity FROM inventory WHERE item_id=? AND warehouse_id=? FOR UPDATE");
-                $s->execute([$itemId, $from]);
-                $inv = $s->fetch();
-                if (!$inv || (float)$inv['quantity'] < $qty) throw new Exception("Insufficient stock for item ID {$itemId} in the selected source warehouse.");
-            }
-            foreach ($clean as $it) {
-                $itemId = $it['item_id'];
-                $qty = $it['quantity'];
-                $pdo->prepare("UPDATE inventory SET quantity=quantity-? WHERE item_id=? AND warehouse_id=?")->execute([$qty, $itemId, $from]);
-                $pdo->prepare("INSERT INTO inventory(item_id,warehouse_id,quantity) VALUES(?,?,?) ON DUPLICATE KEY UPDATE quantity=quantity+VALUES(quantity)")->execute([$itemId, $to, $qty]);
-                $m = $pdo->prepare("INSERT INTO stock_movements(item_id,warehouse_id,movement_type,quantity,reference_number,remarks,date,user_id) VALUES(?,?,?,?,?,?,?,?)");
-                $m->execute([$itemId, $from, 'STOCK TRANSFER OUT', $qty, $num, $remarks, $date, $_SESSION['user_id']]);
-                $m->execute([$itemId, $to, 'STOCK TRANSFER IN', $qty, $num, $remarks, $date, $_SESSION['user_id']]);
-            }
-        }
         create_notification($pdo, "Stock Transfer", $action === 'create' ? "A stock transfer with " . count($clean) . " item(s) was created." : "A stock transfer was updated.", "stock-transfer", $_SESSION['user_id']);
         $pdo->commit();
         json_response(["success" => true, "message" => $action === 'create' ? "Stock transfer saved successfully." : "Stock transfer updated successfully."]);

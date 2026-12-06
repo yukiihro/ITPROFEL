@@ -23,18 +23,18 @@ function niceDate(?string $date): string {
 function nextDocNo(PDO $pdo, string $table, string $prefix, int $base = 0, int $pad = 0): string {
     $columns = [
         'sales_quotations' => 'quotation_no',
-        'purchase_orders'  => 'po_no',
+        'sal_purchase_orders'  => 'po_no',
         'sales_orders'     => 'order_no',
-        'deliveries'       => 'delivery_no',
+        'sal_deliveries'       => 'delivery_no',
         'sales_invoices'   => 'invoice_no',
         'sales_returns'    => 'return_no',
     ];
     $column = $columns[$table] ?? null;
     $idColumns = [
         'sales_quotations' => 'sq_id',
-        'purchase_orders'  => 'po_id',
+        'sal_purchase_orders'  => 'po_id',
         'sales_orders'     => 'so_id',
-        'deliveries'       => 'del_id',
+        'sal_deliveries'       => 'del_id',
         'sales_invoices'   => 'inv_id',
         'sales_returns'    => 'ret_id',
         'customers'        => 'cus_id',
@@ -173,9 +173,9 @@ function normalizeExpiredQuotationStatuses(PDO $pdo): void {
 }
 
 /**
- * Read one finished good from Inventory's API catalog.
+ * Read one finished good from the Inventory catalog.
  * Integration mapping: Sales product_code -> Inventory item_code.
- * The Inventory API catalog provides item identity and active status.
+ * The Inventory catalog provides item identity and active status.
  */
 function checkInventoryProduct(string $productCode): array
 {
@@ -226,7 +226,7 @@ function checkInventoryProduct(string $productCode): array
     } catch (Throwable $e) {
         return [
             'ok' => false,
-            'error' => 'Could not read the Inventory API catalog: ' . $e->getMessage()
+            'error' => 'Could not read the Inventory catalog: ' . $e->getMessage()
         ];
     }
 }
@@ -465,7 +465,7 @@ function createInventoryStockRequest(
         $request = $response['data'] ?? [];
         $requestNumber = trim((string)($request['request_number'] ?? ''));
         if ($requestNumber === '') {
-            throw new RuntimeException('Inventory API accepted the request but returned no request number.');
+            throw new RuntimeException('Inventory request was created but no request number was returned.');
         }
         $createdRequests = getInventoryApiRequests($requestNumber);
         $createdRequest = null;
@@ -477,7 +477,7 @@ function createInventoryStockRequest(
         }
         $requestId = (int)($createdRequest['id'] ?? 0);
         if ($requestId <= 0) {
-            throw new RuntimeException('Inventory API accepted the request but its request ID could not be retrieved.');
+            throw new RuntimeException('Inventory request was created but its ID could not be retrieved.');
         }
         return [
             'ok' => true,
@@ -509,7 +509,7 @@ function createPurchaseOrderFromQuotation(PDO $pdo, int $quotationId): ?string {
 
     $pdo->beginTransaction();
     try {
-        $poNo = nextDocNo($pdo, 'purchase_orders', 'PO-', 4000);
+        $poNo = nextDocNo($pdo, 'sal_purchase_orders', 'PO-', 4000);
         $pdo->prepare("INSERT INTO sal_purchase_orders
             (po_no, quotation_id, customer_id, product_code, size, inventory_product_id, quantity, total_amount, order_date, status)
             VALUES (?,?,?,?,?,?,?,?,CURDATE(),'Open')")
@@ -534,7 +534,7 @@ function createPurchaseOrderFromQuotation(PDO $pdo, int $quotationId): ?string {
 
 /**
  * Sales Admin approved a Sales Order -> convert it to a Delivery and deduct
- * the quantity from Inventory. Everything happens in ONE transaction: if
+ * the quantity from Sales inventory. Everything happens in ONE transaction: if
  * stock is short, nothing is changed and an Exception is thrown.
  * Returns the new delivery number.
  */
@@ -604,7 +604,7 @@ function createTeamSalesStockoutRequest(PDO $salesDb, string $productCode, float
     $request = $response['data'] ?? [];
     $requestNumber = (string)($request['request_number'] ?? '');
     if ($requestNumber === '') {
-        throw new RuntimeException('Inventory API accepted the request but returned no request number.');
+        throw new RuntimeException('Inventory request was created but no request number was returned.');
     }
     $createdRequests = getInventoryApiRequests($requestNumber);
     $createdRequest = null;
@@ -616,7 +616,7 @@ function createTeamSalesStockoutRequest(PDO $salesDb, string $productCode, float
     }
     $requestId = (int)($createdRequest['id'] ?? 0);
     if ($requestId <= 0) {
-        throw new RuntimeException('Inventory API accepted the request but its request ID could not be retrieved.');
+        throw new RuntimeException('Inventory request was created but its ID could not be retrieved.');
     }
 
     $salesDb->prepare("
@@ -710,7 +710,7 @@ function syncInventoryDeliveryApprovals(PDO $salesDb): int
     $response = inventoryApiRequest('GET', 'deliveries.php');
     $deliveries = $response['data'] ?? null;
     if (!is_array($deliveries)) {
-        throw new RuntimeException('Inventory API returned an invalid delivery list.');
+        throw new RuntimeException('The Inventory delivery query returned invalid data.');
     }
 
     $find = $salesDb->prepare("SELECT approval_status FROM inventory_delivery_approvals WHERE inventory_request_number = ? LIMIT 1");
@@ -901,7 +901,7 @@ function syncInventoryStockouts(PDO $salesDb): int
         $requestNumber = (string)$requestRow['request_number'];
         $productCode = (string)$requestRow['item_code'];
         if ($requestId <= 0 || $requestNumber === '' || $productCode === '') {
-            throw new RuntimeException('Inventory API returned a Sales request with incomplete request or item details.');
+            throw new RuntimeException('The Inventory request has incomplete request or item details.');
         }
         $salesDb->beginTransaction();
         try {
@@ -1344,7 +1344,7 @@ function convertOrderToDelivery(PDO $pdo, int $orderId): string
         // Team Sales owns this stock. Inventory System is replenishment only.
         deductTeamSalesInventory($pdo, $productCode, $quantity);
 
-        $deliveryNo = nextDocNo($pdo, 'deliveries', 'DEL-', 700);
+        $deliveryNo = nextDocNo($pdo, 'sal_deliveries', 'DEL-', 700);
 
         $pdo->prepare("
             INSERT INTO sal_deliveries

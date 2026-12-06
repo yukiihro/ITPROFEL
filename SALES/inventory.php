@@ -46,7 +46,7 @@ if ($rows) {
         }
         unset($row);
     } catch (Throwable $e) {
-        $catalogError = 'Could not load product details from Inventory System API: ' . $e->getMessage();
+        $catalogError = 'Could not load product details from Inventory: ' . $e->getMessage();
         $error = $error !== '' ? $error . ' ' . $catalogError : $catalogError;
     }
 }

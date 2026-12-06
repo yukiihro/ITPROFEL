@@ -433,7 +433,7 @@ try {
     }
     unset($request);
 } catch (Throwable $e) {
-    $error = 'Could not load product names from Inventory API: ' . $e->getMessage();
+    $error = 'Could not load product names from Inventory: ' . $e->getMessage();
 }
 
 ?>

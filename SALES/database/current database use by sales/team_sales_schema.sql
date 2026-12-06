@@ -6,6 +6,9 @@
 -- Generation Time: Nov 20, 2026 at 09:40 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
+--
+-- LEGACY SNAPSHOT: This standalone team_sales schema predates ITPROFEL's
+-- unified database. Use ITPROFEL/_dbmerge/itprofel_3b.sql for current installs.
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;

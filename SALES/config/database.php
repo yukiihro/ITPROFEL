@@ -1,8 +1,6 @@
 <?php
-// MySQL connection using PDO.
-// The Sales module reads the centralized itprofel_3b database; its tables keep
-// their original names (users/inventory/deliveries/purchase_orders are prefixed
-// with sal_ because those names are also used by other modules).
+// Future-ready MySQL connection using PDO.
+// Change these values when you connect the project to XAMPP/MySQL.
 
 $db_host = 'localhost';
 $db_name = 'itprofel_3b';

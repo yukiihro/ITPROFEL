@@ -61,8 +61,8 @@ try {
     unset($item);
 } catch (Throwable $e) {
     $error = $error !== ''
-        ? $error . ' Could not load product sizes from Inventory System: ' . $e->getMessage()
-        : 'Could not load product sizes from Inventory System: ' . $e->getMessage();
+        ? $error . ' Could not load product sizes from Inventory: ' . $e->getMessage()
+        : 'Could not load product sizes from Inventory: ' . $e->getMessage();
 }
 include __DIR__ . '/includes/header.php';
 ?>

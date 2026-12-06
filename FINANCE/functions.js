@@ -9455,9 +9455,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const handleNavClick = throttle(function (e) {
-        e.preventDefault();
         const item = e.currentTarget || e.target?.closest('.nav-item');
         if (!item) return;
+        // Allow normal navigation for external/module links (no SPA data-page).
+        if (!item.dataset.page) {
+            const href = item.getAttribute('href') || '';
+            if (href && href !== '#') return;
+        }
+        e.preventDefault();
         if (item.dataset.busy === 'true') return;
         item.dataset.busy = 'true';
         setTimeout(() => { item.dataset.busy = 'false'; }, 220);

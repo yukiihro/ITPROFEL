@@ -38,7 +38,15 @@
           <a class="nav-item" href="manager-purchase-orders.html"><span class="nav-icon"><img src="../assets/Group%2034.svg" alt=""></span><span>Purchase Order</span></a>
           <a class="nav-item" href="manager-reports.html"><span class="nav-icon"><img src="../assets/Group%2031.svg" alt=""></span><span>Reports</span></a>
           <a class="nav-item is-active" href="manager-audit-trail.html" aria-current="page"><span class="nav-icon"><img src="../assets/Group%2035.svg" alt=""></span><span>Audit Trail</span></a>
-        </nav>
+                     <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               <span>Attendance</span>
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               <span>Leave Request</span>
+             </a>        </nav>
       </div>
       <div class="sidebar-rule" aria-hidden="true"></div>
       <div class="sidebar-bottom">
@@ -60,8 +68,8 @@
 
         <div class="profile-mini">
           <span class="profile-avatar" id="sidebarAvatar">M</span>
-          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loading…</small></span>
-          <button class="signout-button" type="button" id="signOutButton" title="Sign out is controlled by HR" aria-label="Sign out is controlled by HR">↦</button>
+          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loadingâ€¦</small></span>
+          <button class="signout-button" type="button" id="signOutButton" title="Sign out is controlled by HR" aria-label="Sign out is controlled by HR">â†¦</button>
         </div>
       </div>
     </aside>
@@ -70,7 +78,7 @@
       <div class="audit-inner">
         <header class="topbar">
           <div class="workspace-title"><span class="workspace-mark"><img src="../assets/Pro%204.svg" alt=""></span><span class="workspace-copy"><span>UniProcur Workspace</span><strong id="welcomeText">Welcome Manager!</strong></span></div>
-          <div class="topbar-account"><button class="notification-button" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button><span class="topbar-divider"></span><span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loading…</small></span><span class="account-avatar" id="topbarAvatar">M</span></div>
+          <div class="topbar-account"><button class="notification-button" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button><span class="topbar-divider"></span><span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loadingâ€¦</small></span><span class="account-avatar" id="topbarAvatar">M</span></div>
         </header>
 
         <div class="audit-error" id="auditError" role="alert" hidden></div>
@@ -102,20 +110,20 @@
         </section>
 
         <section class="audit-stats" aria-label="Audit statistics">
-          <article class="audit-stat audit-stat-primary"><span>Total Activities</span><strong id="totalActivities">—</strong><small>Actually recorded audit events</small></article>
-          <article class="audit-stat"><span>Activity This Week</span><strong id="thisWeek">—</strong><small>Recorded events since Monday</small></article>
-          <article class="audit-stat"><span>Today</span><strong id="todayCount">—</strong><small>Recorded events today</small></article>
-          <article class="audit-stat"><span>Pending Actions</span><strong id="pendingActions">—</strong><small>PR + PO approvals awaiting review</small></article>
+          <article class="audit-stat audit-stat-primary"><span>Total Activities</span><strong id="totalActivities">â€”</strong><small>Actually recorded audit events</small></article>
+          <article class="audit-stat"><span>Activity This Week</span><strong id="thisWeek">â€”</strong><small>Recorded events since Monday</small></article>
+          <article class="audit-stat"><span>Today</span><strong id="todayCount">â€”</strong><small>Recorded events today</small></article>
+          <article class="audit-stat"><span>Pending Actions</span><strong id="pendingActions">â€”</strong><small>PR + PO approvals awaiting review</small></article>
         </section>
 
         <section class="audit-panel" aria-label="Audit log table">
           <div class="audit-table-scroll">
             <table class="audit-table">
               <thead><tr><th>Timestamp</th><th>User</th><th>Role</th><th>Module</th><th>Action</th><th>Description</th></tr></thead>
-              <tbody id="auditRows"><tr><td colspan="6" class="audit-empty">Loading recorded activities…</td></tr></tbody>
+              <tbody id="auditRows"><tr><td colspan="6" class="audit-empty">Loading recorded activitiesâ€¦</td></tr></tbody>
             </table>
           </div>
-          <div class="audit-table-footer"><span id="resultSummary" aria-live="polite">Loading activities…</span><nav id="auditPagination" class="audit-pagination" aria-label="Audit log pages"></nav></div>
+          <div class="audit-table-footer"><span id="resultSummary" aria-live="polite">Loading activitiesâ€¦</span><nav id="auditPagination" class="audit-pagination" aria-label="Audit log pages"></nav></div>
         </section>
         <p id="auditHistoryNote" class="audit-history-note">Only actual activities recorded after audit logging is installed appear here. Prior transactions cannot be reconstructed as verified audit events.</p>
       </div>

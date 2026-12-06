@@ -33,7 +33,15 @@
         <a class="nav-item" href="manager-purchase-orders.html"><span class="nav-icon"><img src="../assets/Group%2034.svg" alt=""></span><span>Purchase Order</span></a>
         <a class="nav-item" href="manager-reports.html"><span class="nav-icon"><img src="../assets/Group%2031.svg" alt=""></span><span>Reports</span></a>
         <a class="nav-item" href="manager-audit-trail.html"><span class="nav-icon"><img src="../assets/Group%2035.svg" alt=""></span><span>Audit Trail</span></a>
-      </nav>
+                   <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               <span>Attendance</span>
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               <span>Leave Request</span>
+             </a>        </nav>
     </div>
     <div class="sidebar-rule" aria-hidden="true"></div>
     <div class="sidebar-bottom">
@@ -53,14 +61,14 @@
   <span>Settings</span>
 </a>
 
-      <div class="profile-mini"><span class="profile-avatar" id="sidebarAvatar">M</span><span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loading…</small></span><button class="signout-button" type="button" id="signOutButton" aria-label="Sign out (managed by HR)" title="Sign out managed by HR">↦</button></div>
+      <div class="profile-mini"><span class="profile-avatar" id="sidebarAvatar">M</span><span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loadingâ€¦</small></span><button class="signout-button" type="button" id="signOutButton" aria-label="Sign out (managed by HR)" title="Sign out managed by HR">â†¦</button></div>
     </div>
   </aside>
   <main class="main-panel support-main">
     <div class="support-content">
       <header class="topbar">
         <div class="workspace-title"><span class="workspace-mark"><img src="../assets/Pro%204.svg" alt=""></span><span class="workspace-copy"><span>UniProcur Workspace</span><strong id="welcomeText">Welcome Manager!</strong></span></div>
-        <div class="topbar-account"><button class="notification-button" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button><span class="topbar-divider" aria-hidden="true"></span><span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loading…</small></span><span class="account-avatar" id="topbarAvatar">M</span></div>
+        <div class="topbar-account"><button class="notification-button" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button><span class="topbar-divider" aria-hidden="true"></span><span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loadingâ€¦</small></span><span class="account-avatar" id="topbarAvatar">M</span></div>
       </header>
       <p id="managerSupportError" class="support-identity-note" hidden></p>
 <div class="support-page">
@@ -152,7 +160,7 @@
             <p>Your recent support requests stored in Procurement.</p>
           </div>
         </div>
-        <button class="support-view-all" id="toggleAllTickets" type="button">View all support requests <span aria-hidden="true">→</span></button>
+        <button class="support-view-all" id="toggleAllTickets" type="button">View all support requests <span aria-hidden="true">â†’</span></button>
       </header>
       <div class="support-table-wrap">
         <table class="support-requests-table" id="supportRequestsTable">
@@ -213,7 +221,7 @@
               <path d="M13.3226 11.6156L12.1235 12.7641C11.8793 13.0047 11.5742 13.125 11.2083 13.125C10.8423 13.125 10.5257 12.9937 10.2584 12.7312C10.0141 12.4906 9.892 12.1844 9.892 11.8125C9.892 11.4406 10.0141 11.1344 10.2584 10.8937L13.7222 7.48124C13.9887 7.21874 14.2995 7.08749 14.6548 7.08749C15.0101 7.08749 15.3209 7.21874 15.5874 7.48124L19.0513 10.8937C19.2955 11.1344 19.423 11.4354 19.4336 11.7967C19.4443 12.1581 19.3168 12.4696 19.0513 12.7312C18.807 12.9719 18.5019 13.0979 18.136 13.1092C17.7701 13.1206 17.4534 13.0056 17.1861 12.7641L15.9871 11.6156V18.375H23.3145C24.2471 18.375 25.0353 18.0578 25.6792 17.4234C26.3232 16.789 26.6451 16.0125 26.6451 15.0937C26.6451 14.175 26.3232 13.3984 25.6792 12.7641C25.0353 12.1297 24.2471 11.8125 23.3145 11.8125H21.3161V9.18749C21.3161 7.37187 20.6664 5.824 19.367 4.54387C18.0676 3.26375 16.4969 2.62412 14.6548 2.625C12.8127 2.62587 11.242 3.26593 9.94263 4.54518C8.64323 5.82443 7.99354 7.37187 7.99354 9.18749H7.32741C6.03956 9.18749 4.94045 9.63593 4.03007 10.5328C3.1197 11.4297 2.66451 12.5125 2.66451 13.7812C2.66451 15.05 3.1197 16.1328 4.03007 17.0297C4.94045 17.9265 6.03956 18.375 7.32741 18.375H9.32579C9.70326 18.375 10.0199 18.501 10.2757 18.753C10.5315 19.005 10.6589 19.3165 10.658 19.6875C10.6572 20.0585 10.5293 20.3704 10.2744 20.6233C10.0195 20.8762 9.70326 21.0017 9.32579 21H7.32741C5.30682 21 3.58066 20.3109 2.14893 18.9328C0.717198 17.5547 0.000888171 15.8703 0 13.8797C0 12.1734 0.5218 10.6531 1.5654 9.31874C2.609 7.98437 3.97456 7.13124 5.66209 6.75937C6.21719 4.74687 7.32741 3.11719 8.99273 1.87031C10.658 0.623437 12.5454 0 14.6548 0C17.2527 0 19.4567 0.891624 21.2668 2.67487C23.0769 4.45812 23.9815 6.62899 23.9806 9.18749C25.5127 9.36249 26.7841 10.0135 27.7949 11.1405C28.8056 12.2675 29.3105 13.5852 29.3096 15.0937C29.3096 16.7344 28.727 18.1291 27.5617 19.278C26.3964 20.4269 24.9807 21.0009 23.3145 21H15.9871C15.2543 21 14.6273 20.7432 14.1059 20.2295C13.5846 19.7159 13.3234 19.0977 13.3226 18.375V11.6156Z" fill="black"/>
             </svg>
             <span><strong>Click to upload</strong> or drag &amp; drop</span>
-            <small id="supportUploadHint">DOC, XLS, PDF, JPG, and PNG · up to 20 MB each (4 files max)</small>
+            <small id="supportUploadHint">DOC, XLS, PDF, JPG, and PNG Â· up to 20 MB each (4 files max)</small>
           </label>
           <p class="support-file-feedback" id="supportFileFeedback" role="status" aria-live="polite"></p>
         </div>
@@ -233,13 +241,13 @@
     </section>
 
     <section class="support-ticket-detail support-real-detail" id="supportTicketDetail" aria-labelledby="supportDetailTitle" hidden>
-      <button type="button" class="support-detail-back" id="supportDetailBack" aria-label="Back to support requests">← Back to support requests</button>
+      <button type="button" class="support-detail-back" id="supportDetailBack" aria-label="Back to support requests">â† Back to support requests</button>
       <p class="support-detail-meta" id="supportDetailMeta"></p>
       <h2 class="support-detail-title" id="supportDetailTitle">Support request</h2>
       <div class="support-real-detail-grid">
-        <div><small>Category</small><strong id="detailCategory">—</strong></div>
-        <div><small>Reference</small><strong id="detailReference">—</strong></div>
-        <div><small>Status</small><strong id="detailStatus">—</strong></div>
+        <div><small>Category</small><strong id="detailCategory">â€”</strong></div>
+        <div><small>Reference</small><strong id="detailReference">â€”</strong></div>
+        <div><small>Status</small><strong id="detailStatus">â€”</strong></div>
       </div>
       <article class="support-real-message">
         <h3>Your request</h3>
@@ -254,9 +262,9 @@
 
     <template id="supportPngFileIcon"><span class="support-file-type-label">IMG</span></template>
     <template id="supportPdfFileIcon"><span class="support-file-type-label">PDF</span></template>
-    <template id="supportEyeActionIcon"><span aria-hidden="true">◉</span></template>
-    <template id="supportDownloadActionIcon"><span aria-hidden="true">↓</span></template>
-    <template id="supportTrashActionIcon"><span aria-hidden="true">×</span></template>
+    <template id="supportEyeActionIcon"><span aria-hidden="true">â—‰</span></template>
+    <template id="supportDownloadActionIcon"><span aria-hidden="true">â†“</span></template>
+    <template id="supportTrashActionIcon"><span aria-hidden="true">Ã—</span></template>
   </div>
     </div>
   </main>

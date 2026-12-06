@@ -59,7 +59,15 @@
   Material Request
 </a>
 
-    </nav>
+                 <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-link" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               Attendance
+             </a>
+             <a class="nav-link" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               Leave Request
+             </a>      </nav>
 
     <div class="sidebar-bottom">
 
@@ -81,14 +89,14 @@
       </a>
 
       <div class="sidebar-rule bottom-rule"></div>
-      <div class="sidebar-profile"><span class="sidebar-avatar" id="sideInitial">B</span><div><strong id="sideName">Buyer</strong><small id="sideEmail">Loading account…</small></div><a class="side-arrow" href="buyer-dashboard.html" title="Back to Dashboard" aria-label="Back to Dashboard">→</a></div>
+      <div class="sidebar-profile"><span class="sidebar-avatar" id="sideInitial">B</span><div><strong id="sideName">Buyer</strong><small id="sideEmail">Loading accountâ€¦</small></div><a class="side-arrow" href="buyer-dashboard.html" title="Back to Dashboard" aria-label="Back to Dashboard">â†’</a></div>
     </div>
   </aside>
   <main class="main-panel">
     <div class="main-inner">
       <header class="topbar">
         <div class="top-title"><span class="top-logo"><img src="../assets/Pro%204.svg" alt=""></span><div><small>UniProcur Workspace</small><strong>Settings</strong></div></div>
-        <div class="top-user"><!-- UNIPROCUR_SETTINGS_BELL_FIX_20261113 --><button id="notificationButton" class="bell-circle" type="button" aria-label="Notifications" style="border:0;padding:0"><img src="../assets/Group%2050.svg" alt=""></button><span class="top-divider"></span><div><strong id="topName">Buyer</strong><small id="topEmail">Loading account…</small></div><span class="top-avatar" id="topInitial">B</span></div>
+        <div class="top-user"><!-- UNIPROCUR_SETTINGS_BELL_FIX_20261113 --><button id="notificationButton" class="bell-circle" type="button" aria-label="Notifications" style="border:0;padding:0"><img src="../assets/Group%2050.svg" alt=""></button><span class="top-divider"></span><div><strong id="topName">Buyer</strong><small id="topEmail">Loading accountâ€¦</small></div><span class="top-avatar" id="topInitial">B</span></div>
       </header>
       <h1>Settings</h1>
       <p class="alert" role="alert" id="errorMessage" hidden></p>
@@ -101,13 +109,13 @@
       <section class="panel" id="panelProfile" role="tabpanel" aria-labelledby="tabProfile">
         <div class="profile-header">
           <span class="large-avatar" id="profileInitial">B</span>
-          <div class="profile-intro"><strong id="profileName">Loading…</strong><small id="profileEmail">—</small><span class="accent-note">Profile photo updates will be available when HR account integration is ready.</span></div>
+          <div class="profile-intro"><strong id="profileName">Loadingâ€¦</strong><small id="profileEmail">â€”</small><span class="accent-note">Profile photo updates will be available when HR account integration is ready.</span></div>
           <button type="button" class="outline-action" id="editButton" disabled title="Needs an authenticated HR-provided session">Edit Profile</button>
         </div>
         <div class="profile-fields">
-          <label>Full name<input id="fullName" readonly value="Loading…" autocomplete="name"></label>
-          <label>Email Address<input id="email" readonly value="Loading…" autocomplete="email"></label>
-          <label>Company / Department<input id="company" readonly value="—"></label>
+          <label>Full name<input id="fullName" readonly value="Loadingâ€¦" autocomplete="name"></label>
+          <label>Email Address<input id="email" readonly value="Loadingâ€¦" autocomplete="email"></label>
+          <label>Company / Department<input id="company" readonly value="â€”"></label>
           <label>Role<input id="role" readonly class="locked-input" value="Buyer"></label>
           <label>Contact Number<input id="contact" type="tel" readonly placeholder="Not recorded" autocomplete="tel" maxlength="32"><small class="field-hint">This field can be saved separately from HR credentials after HR login is connected.</small></label>
         </div>

@@ -44,7 +44,15 @@
   <span>Audit Trail</span>
 </a>
 
-        </nav>
+                     <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               <span>Attendance</span>
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               <span>Leave Request</span>
+             </a>        </nav>
       </div>
       <div class="sidebar-rule" aria-hidden="true"></div>
       <div class="sidebar-bottom">
@@ -66,8 +74,8 @@
 
         <div class="profile-mini">
           <span class="profile-avatar" id="sidebarAvatar" aria-hidden="true">M</span>
-          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loading…</small></span>
-          <button class="signout-button" type="button" id="signOutButton" title="Sign out managed by HR" aria-label="Sign out managed by HR">↦</button>
+          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loadingâ€¦</small></span>
+          <button class="signout-button" type="button" id="signOutButton" title="Sign out managed by HR" aria-label="Sign out managed by HR">â†¦</button>
         </div>
       </div>
     </aside>
@@ -82,7 +90,7 @@
           <div class="topbar-account">
             <button class="notification-button" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button>
             <span class="topbar-divider" aria-hidden="true"></span>
-            <span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loading…</small></span>
+            <span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loadingâ€¦</small></span>
             <span class="account-avatar" id="topbarAvatar" aria-hidden="true">M</span>
           </div>
         </header>
@@ -90,16 +98,16 @@
         <div class="reports-errors" id="reportError" role="alert" hidden></div>
         <section class="reports-kpis" aria-label="Manager procurement report summary">
           <article class="reports-kpi reports-kpi-primary">
-            <span>Total Procurement Spend</span><strong id="totalSpend">—</strong><small>Approved PO commitments</small>
+            <span>Total Procurement Spend</span><strong id="totalSpend">â€”</strong><small>Approved PO commitments</small>
           </article>
           <article class="reports-kpi">
-            <span>Top Supplier</span><strong class="top-supplier-name" id="topSupplier">—</strong><small id="topSupplierShare">By approved PO value</small>
+            <span>Top Supplier</span><strong class="top-supplier-name" id="topSupplier">â€”</strong><small id="topSupplierShare">By approved PO value</small>
           </article>
           <article class="reports-kpi">
-            <span>Avg. Spend / Month</span><strong class="avg-spend" id="avgSpend">—</strong><small id="averageNote">Approved PO value per month</small>
+            <span>Avg. Spend / Month</span><strong class="avg-spend" id="avgSpend">â€”</strong><small id="averageNote">Approved PO value per month</small>
           </article>
           <article class="reports-kpi">
-            <span>Suppliers</span><strong id="supplierCount">—</strong><small>Registered suppliers</small>
+            <span>Suppliers</span><strong id="supplierCount">â€”</strong><small>Registered suppliers</small>
           </article>
         </section>
 
@@ -112,13 +120,13 @@
               </label>
               <label>Period
                 <select id="quarterFilter" name="quarter" aria-label="Report quarter">
-                  <option value="0">Full year</option><option value="1">January–March</option><option value="2">April–June</option><option value="3">July–September</option><option value="4">October–December</option>
+                  <option value="0">Full year</option><option value="1">Januaryâ€“March</option><option value="2">Aprilâ€“June</option><option value="3">Julyâ€“September</option><option value="4">Octoberâ€“December</option>
                 </select>
               </label>
               <div class="filter-popup-actions"><button type="button" id="resetFilter">Reset</button><button type="submit">Apply</button></div>
             </form>
           </div>
-          <span class="current-filter" id="filterSummary">Current year · Full year</span>
+          <span class="current-filter" id="filterSummary">Current year Â· Full year</span>
           <div class="reports-export-actions">
             <button type="button" id="exportPdf" class="export-pdf">Export PDF</button>
             <button type="button" id="exportExcel" class="export-excel">Excel</button>
@@ -126,7 +134,7 @@
         </section>
 
         <section class="report-panel monthly-panel" aria-labelledby="monthlyHeading">
-          <div class="report-panel-heading"><h1 id="monthlyHeading"><span class="trend-icon" aria-hidden="true">↗</span> Monthly Procurement Spending</h1><span id="monthlyYear" class="year-tag"></span></div>
+          <div class="report-panel-heading"><h1 id="monthlyHeading"><span class="trend-icon" aria-hidden="true">â†—</span> Monthly Procurement Spending</h1><span id="monthlyYear" class="year-tag"></span></div>
           <div class="month-chart" role="group" aria-label="Monthly approved purchase order commitments">
             <div class="monthly-axis" id="barAxis"></div>
             <div class="bar-grid" id="barGrid"></div>
@@ -137,7 +145,7 @@
         <section class="report-panel suppliers-panel" aria-labelledby="supplierHeading">
           <h2 id="supplierHeading">Supplier Performance</h2>
           <div class="report-table-scroll">
-            <table class="supplier-table"><thead><tr><th scope="col">Supplier</th><th scope="col">Total Orders</th><th scope="col">On-Time Delivery</th><th scope="col">Rating</th><th scope="col">Status</th><th scope="col">Top Spend</th></tr></thead><tbody id="supplierRows"><tr><td colspan="6">Loading supplier records…</td></tr></tbody></table>
+            <table class="supplier-table"><thead><tr><th scope="col">Supplier</th><th scope="col">Total Orders</th><th scope="col">On-Time Delivery</th><th scope="col">Rating</th><th scope="col">Status</th><th scope="col">Top Spend</th></tr></thead><tbody id="supplierRows"><tr><td colspan="6">Loading supplier recordsâ€¦</td></tr></tbody></table>
           </div>
           <p class="data-caption">Verified Inventory receiving dates and database-backed supplier ratings are not connected yet, so those fields show as unavailable.</p>
         </section>

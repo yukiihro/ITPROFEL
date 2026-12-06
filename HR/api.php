@@ -131,13 +131,13 @@ function audit(int $userId, string $userEmail, string $role, string $action,
 /**
  * Load the full app state assembled from multiple MySQL tables.
  * Because charts_of_accounts has no `balance` column, we compute it
- * from financial_transactions (debit = +, credit = −, typical asset view).
+ * from financial_transactions (debit = +, credit = âˆ’, typical asset view).
  */
 function loadState(): array
 {
     $pdo = db();
 
-    // Employees — the employee list IS the account list: only rows that
+    // Employees â€” the employee list IS the account list: only rows that
     // actually have a user account (inner JOIN), including Admin/Manager/Buyer.
     $employees = $pdo->query(
         "SELECT CAST(e.employee_id AS CHAR) AS id,
@@ -222,7 +222,7 @@ function loadState(): array
          ORDER BY p.created_at DESC"
     )->fetchAll();
 
-    // Deductions — payroll_deductions joined to payroll for period/empid
+    // Deductions â€” payroll_deductions joined to payroll for period/empid
     $deductions = $pdo->query(
         "SELECT d.deduction_id AS id,
                 CAST(p.employee_id AS CHAR) AS empId,
@@ -235,7 +235,7 @@ function loadState(): array
          ORDER BY d.deduction_id DESC"
     )->fetchAll();
 
-    // Government contributions (SSS / PhilHealth / Pag-IBIG) — derived from
+    // Government contributions (SSS / PhilHealth / Pag-IBIG) â€” derived from
     // the statutory deduction lines of every payroll record, joined to the
     // employee for the table on the Contribution page.
     $contributions = $pdo->query(
@@ -314,7 +314,7 @@ function loadState(): array
         }
     }
 
-    // 13th Month Pay — posted records from thirteenth_month_pay. Records link
+    // 13th Month Pay â€” posted records from thirteenth_month_pay. Records link
     // to the employee directly (t.employee_id) or, for legacy rows, through
     // their payroll run.
     $thirteenthMonth = $pdo->query(
@@ -343,8 +343,8 @@ function loadState(): array
          ORDER BY t.thirteenth_id"
     )->fetchAll();
 
-    // Chart of Accounts — compute balance from financial_transactions
-    // For each account_code, sum debits − credits (asset view).
+    // Chart of Accounts â€” compute balance from financial_transactions
+    // For each account_code, sum debits âˆ’ credits (asset view).
     $accounts = $pdo->query(
         "SELECT coa.account_code AS code,
                 coa.account_name AS name,
@@ -433,9 +433,9 @@ function loadState(): array
     // Settings
     $settings = [
         'company'  => 'D.E.V.S Management Inc.',
-        'currency' => 'PHP (₱)',
+        'currency' => 'PHP (â‚±)',
         'cycle'    => 'September 15-30, 2026',
-        'days'     => '5 days (Mon–Fri)',
+        'days'     => '5 days (Monâ€“Fri)',
     ];
 
     return [
@@ -456,9 +456,9 @@ function loadState(): array
     ];
 }
 
-// ─────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Routing
-// ─────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'];
@@ -552,7 +552,7 @@ if (!in_array($department, ['HR', 'Finance', 'Procurement', 'Inventory', 'Sales'
         respond(['ok' => false, 'message' => 'An account with that email already exists.'], 422);
     }
 
-    $deptId = departmentIdFromLabel($department);   // HR → 2, Finance → 1
+    $deptId = departmentIdFromLabel($department);   // HR â†’ 2, Finance â†’ 1
 
     $pdo = db();
     $pdo->beginTransaction();
@@ -737,7 +737,7 @@ if ($action === 'state' && $method === 'POST') {
             ];
         }
         // Order matters because of FKs:
-        // payroll_deductions → payroll → employees
+        // payroll_deductions â†’ payroll â†’ employees
         // IMPORTANT: only wipe tables that the client actually sent data for.
         // Otherwise a partial/empty save will nuke real records.
         if (array_key_exists('payroll_deductions', $state)) {
@@ -766,7 +766,7 @@ if ($action === 'state' && $method === 'POST') {
             $keepIds = array_values(array_unique($keepIds));
 
             // Every employee with a user account must be protected from the
-            // "missing ID" cleanup — including deactivated accounts. Their
+            // "missing ID" cleanup â€” including deactivated accounts. Their
             // employee/account rows are kept in the database so the account
             // can be reactivated later; the list just filters them out.
             $protected = $pdo->query(
@@ -1005,7 +1005,7 @@ if ($action === 'state' && $method === 'POST') {
             }
         }
 
-        // Payroll deductions (SSS, PhilHealth, Pag-IBIG, cash advance, leave, …).
+        // Payroll deductions (SSS, PhilHealth, Pag-IBIG, cash advance, leave, â€¦).
         // Each row is linked to the employee's payroll run for the same period.
         if (array_key_exists('payroll_deductions', $state) && !empty($state['payroll_deductions'])) {
             $payrollByPeriod = $pdo->prepare(
@@ -1259,7 +1259,7 @@ if ($action === 'users.resetPassword' && $method === 'POST') {
 // ---------- USERS.CREATE ----------
 // Create an employee AND an account in a single transaction.
 // Name, department, position and login credentials come from the client;
-// salary is derived from the position (Admin = ₱25,000, others = ₱15,000).
+// salary is derived from the position (Admin = â‚±25,000, others = â‚±15,000).
 if ($action === 'users.create' && $method === 'POST') {
     $u = requireUser();
     if (!isHrAdmin($u)) respond(['ok' => false, 'message' => 'Forbidden.'], 403);
@@ -1267,7 +1267,7 @@ if ($action === 'users.create' && $method === 'POST') {
     $b = requestBody();
 
     // Employee fields. Salary is derived from the position: every Admin role
-    // (in any department) gets ₱25,000; all other roles get ₱15,000.
+    // (in any department) gets â‚±25,000; all other roles get â‚±15,000.
     $fullName   = trim((string)($b['fullName'] ?? ''));
     $email      = strtolower(trim((string)($b['email'] ?? '')));
     $phone      = trim((string)($b['phone'] ?? ''));
@@ -1389,7 +1389,7 @@ if ($action === 'users.create' && $method === 'POST') {
         'create_account',
         'account',
         $accountId,
-        $fullName . ' · ' . $role
+        $fullName . ' Â· ' . $role
     );
 
     respond([
@@ -1443,15 +1443,15 @@ if ($action === 'notifications' && $method === 'GET') {
     $logs = $stmt->fetchAll();
 
     $entityLabels = [
-        'leave'                => ['Leave',          '🌴', 'orange', 'leave'],
-        'attendance'           => ['Attendance',     '🕒', 'blue',   'attendance'],
-        'employee'             => ['Employee',       '👥', 'blue',   'employees'],
-        'payroll'              => ['Payroll',        '💼', 'green',  'payroll'],
-        'deduction'            => ['Deduction',      '💸', 'orange', 'deductions'],
-        'settings'             => ['HR Settings',    '⚙️', 'purple', 'settings'],
-        'store'                => ['HR Data',        '🗂️', 'blue',   'dashboard'],
-        'account'              => ['Account',        '👤', 'blue',   'accountManagement'],
-        'thirteenth_month_pay' => ['13th Month Pay', '🧧', 'green',  '13thmonth'],
+        'leave'                => ['Leave',          'ðŸŒ´', 'orange', 'leave'],
+        'attendance'           => ['Attendance',     'ðŸ•’', 'blue',   'attendance'],
+        'employee'             => ['Employee',       'ðŸ‘¥', 'blue',   'employees'],
+        'payroll'              => ['Payroll',        'ðŸ’¼', 'green',  'payroll'],
+        'deduction'            => ['Deduction',      'ðŸ’¸', 'orange', 'deductions'],
+        'settings'             => ['HR Settings',    'âš™ï¸', 'purple', 'settings'],
+        'store'                => ['HR Data',        'ðŸ—‚ï¸', 'blue',   'dashboard'],
+        'account'              => ['Account',        'ðŸ‘¤', 'blue',   'accountManagement'],
+        'thirteenth_month_pay' => ['13th Month Pay', 'ðŸ§§', 'green',  '13thmonth'],
     ];
     $changeLabels = [
         'approved'        => 'Approved',
@@ -1491,7 +1491,7 @@ if ($action === 'notifications' && $method === 'GET') {
         $entity = $bits[0];
         $change = $bits[1] ?? $action;
 
-        $label = $entityLabels[$entity] ?? [ucfirst($entity ?: 'System'), '🔔', 'blue', 'dashboard'];
+        $label = $entityLabels[$entity] ?? [ucfirst($entity ?: 'System'), 'ðŸ””', 'blue', 'dashboard'];
         [$entityName, $icon, $color, $page] = $label;
         $title = $entityName . ' ' . ($changeLabels[$change] ?? ($changeLabels[$action] ?? 'Updated'));
         if (in_array($change, $goodChanges, true)) $color = 'green';
@@ -1499,7 +1499,7 @@ if ($action === 'notifications' && $method === 'GET') {
         elseif (in_array($change, $warnChanges, true)) $color = 'orange';
 
         $desc = trim((string)$log['description']) ?: ('Changed ' . ($entity ?: 'record'));
-        $desc .= ' — by ' . $actor;
+        $desc .= ' â€” by ' . $actor;
 
         $notifications[] = [
             'id'     => 'n-' . $log['id'],
@@ -1672,7 +1672,7 @@ if ($action === 'access.bulk' && $method === 'POST') {
     $ids = array_column($stmt->fetchAll(), 'account_id');
 
     // Group saves always record the department+position defaults so accounts
-    // created later inherit them — even when no account exists yet.
+    // created later inherit them â€” even when no account exists yet.
     ensurePageAccessDefaultsTable();
     if ($department !== '') {
         saveAccessDefaults(departmentIdFromLabel($department), $position, $access);
@@ -1687,14 +1687,14 @@ if ($action === 'access.bulk' && $method === 'POST') {
     if (!$ids) {
         respond([
             'ok' => true,
-            'message' => 'No accounts in this group yet — permissions saved as the default for future accounts.',
+            'message' => 'No accounts in this group yet â€” permissions saved as the default for future accounts.',
             'count' => 0, 'userIds' => []
         ]);
     }
 
     foreach ($ids as $uid) saveAccessForUser((int)$uid, $access);
     audit((int)$u['id'], $u['email'], $u['role'], 'save_access_bulk', 'account', null,
-          sprintf('Position=%s · Department=%s · %d user(s)',
+          sprintf('Position=%s Â· Department=%s Â· %d user(s)',
                   $position ?: 'All', $department ?: 'All', count($ids)));
     respond(['ok' => true, 'message' => 'Access updated for ' . count($ids) . ' user(s).',
              'count' => count($ids), 'userIds' => $ids]);
@@ -1755,7 +1755,7 @@ function saveAccessDefaults(int $departmentId, string $position, array $access):
 // Apply the saved group defaults to a freshly created account. Exact
 // position rows win over the department-wide ("") rows for the same key.
 // Caller must run ensurePageAccessDefaultsTable() BEFORE opening its
-// transaction — CREATE TABLE would implicitly commit it.
+// transaction â€” CREATE TABLE would implicitly commit it.
 function applyAccessDefaultsToAccount(int $accountId, int $departmentId, string $position): void
 {
     $pdo = db();
@@ -1981,6 +1981,63 @@ if ($action === 'attendance.log' && $method === 'POST') {
     $att = $fetch->fetch();
 
     respond(['ok' => true, 'message' => $message, 'attendance' => $att]);
+}
+
+// ---------- MY ATTENDANCE (self-service, any logged-in user) ----------
+if ($action === 'attendance.my' && $method === 'GET') {
+    $u = requireUser();
+    $empId = (int)($u['employeeId'] ?? 0);
+    if ($empId <= 0) {
+        $lookup = db()->prepare('SELECT employee_id FROM accounts WHERE account_id = ?');
+        $lookup->execute([(int)$u['id']]);
+        $empId = (int)($lookup->fetchColumn() ?: 0);
+    }
+    if ($empId <= 0) {
+        respond(['ok' => true, 'attendance' => [], 'message' => 'No employee record is linked to this account.']);
+    }
+    $stmt = db()->prepare(
+        "SELECT attendance_id AS id,
+                CONCAT('EMP-', LPAD(employee_id, 3, '0')) AS empId,
+                attendance_date AS date,
+                TIME_FORMAT(time_in, '%H:%i') AS timeIn,
+                TIME_FORMAT(time_out, '%H:%i') AS timeOut,
+                status
+         FROM attendance
+         WHERE employee_id = ?
+         ORDER BY attendance_date DESC, attendance_id DESC
+         LIMIT 100"
+    );
+    $stmt->execute([$empId]);
+    respond(['ok' => true, 'attendance' => $stmt->fetchAll()]);
+}
+
+// ---------- MY LEAVE REQUESTS (self-service, any logged-in user) ----------
+if ($action === 'leave.my' && $method === 'GET') {
+    $u = requireUser();
+    $empId = (int)($u['employeeId'] ?? 0);
+    if ($empId <= 0) {
+        $lookup = db()->prepare('SELECT employee_id FROM accounts WHERE account_id = ?');
+        $lookup->execute([(int)$u['id']]);
+        $empId = (int)($lookup->fetchColumn() ?: 0);
+    }
+    if ($empId <= 0) {
+        respond(['ok' => true, 'leaves' => [], 'message' => 'No employee record is linked to this account.']);
+    }
+    $stmt = db()->prepare(
+        "SELECT leave_id AS id,
+                CONCAT('EMP-', LPAD(employee_id, 3, '0')) AS empId,
+                leave_type AS type,
+                start_date AS `from`,
+                end_date   AS `to`,
+                reason,
+                status
+         FROM leave_requests
+         WHERE employee_id = ?
+         ORDER BY leave_id DESC
+         LIMIT 100"
+    );
+    $stmt->execute([$empId]);
+    respond(['ok' => true, 'leaves' => $stmt->fetchAll()]);
 }
 
 respond(['ok' => false, 'message' => 'Unknown action.', 'action' => $action, 'method' => $method], 404);

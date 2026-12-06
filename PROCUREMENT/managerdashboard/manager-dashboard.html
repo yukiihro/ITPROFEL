@@ -59,7 +59,15 @@
   <span>Audit Trail</span>
 </a>
 
-        </nav>
+                     <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               <span>Attendance</span>
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               <span>Leave Request</span>
+             </a>        </nav>
       </div>
       <div class="sidebar-rule" aria-hidden="true"></div>
       <div class="sidebar-bottom">
@@ -84,7 +92,7 @@
           <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small
               id="sidebarManagerEmail">Loading...</small></span>
           <button class="signout-button" type="button" id="signOutButton" title="Sign out managed by HR"
-            aria-label="Sign out">↦</button>
+            aria-label="Sign out">â†¦</button>
         </div>
       </div>
     </aside>
@@ -108,21 +116,21 @@
 
         <section class="manager-kpis" aria-label="Procurement summary">
           <div class="manager-kpi kpi-primary" aria-label="Total Suppliers"><span class="kpi-title">Total
-              Suppliers</span><strong id="totalSuppliers">—</strong><small>Registered suppliers</small></div>
+              Suppliers</span><strong id="totalSuppliers">â€”</strong><small>Registered suppliers</small></div>
           <a class="manager-kpi" href="manager-purchase-requests.html"><span class="kpi-title">Requests This
-              Month</span><strong id="requestsThisMonth">—</strong><small>Submitted this month</small></a>
+              Month</span><strong id="requestsThisMonth">â€”</strong><small>Submitted this month</small></a>
           <a class="manager-kpi" href="manager-purchase-requests.html"><span class="kpi-title">Purchase
-              Requests</span><strong id="pendingPrs">—</strong><small>Awaiting manager review</small></a>
+              Requests</span><strong id="pendingPrs">â€”</strong><small>Awaiting manager review</small></a>
           <a class="manager-kpi" href="manager-purchase-orders.html"><span class="kpi-title">Purchase
-              Orders</span><strong id="purchaseOrders">—</strong><small id="poStatusNote">Submitted orders</small></a>
+              Orders</span><strong id="purchaseOrders">â€”</strong><small id="poStatusNote">Submitted orders</small></a>
         </section>
 
         <section class="activity-panel" aria-labelledby="spendingTitle">
           <div class="activity-heading">
             <div>
               <h1 id="spendingTitle">Monthly Purchase Activity</h1>
-              <div class="activity-metric"><strong id="monthlyAmount">—</strong><span id="monthlyChange"
-                  class="monthly-change">—</span></div>
+              <div class="activity-metric"><strong id="monthlyAmount">â€”</strong><span id="monthlyChange"
+                  class="monthly-change">â€”</span></div>
               <p class="metric-caption" id="monthlyBasis">One PO counted after an eligible invoice</p>
             </div>
             <span class="chart-year" id="chartYear">2026</span>
@@ -152,7 +160,7 @@
         <section class="recent-section" aria-labelledby="recentPrTitle">
           <div class="section-head">
             <h2 id="recentPrTitle">Recent Purchase Requests</h2><a href="manager-purchase-requests.html">View All <span
-                aria-hidden="true">↗</span></a>
+                aria-hidden="true">â†—</span></a>
           </div>
           <div class="section-body table-wrap">
             <table class="manager-table">
@@ -177,7 +185,7 @@
         <section class="recent-section" aria-labelledby="recentPoTitle">
           <div class="section-head">
             <h2 id="recentPoTitle">Recent Purchase Orders</h2><a href="manager-purchase-orders.html">View All <span
-                aria-hidden="true">↗</span></a>
+                aria-hidden="true">â†—</span></a>
           </div>
           <div id="recentPoCards" class="po-recent-grid">
             <p class="loading-note">Loading Purchase Orders...</p>

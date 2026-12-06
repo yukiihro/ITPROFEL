@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#c61810">
-  <meta name="description" content="UniProcur Buyer Material Requests — Inventory integration.">
+  <meta name="description" content="UniProcur Buyer Material Requests â€” Inventory integration.">
   <title>UniProcur | Buyer Material Requests</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -46,15 +46,24 @@
           <a class="nav-item" href="buyer-invoices.html"><span class="nav-icon"><img src="../assets/Group%2035.svg" alt=""></span>Invoice</a>
           <a class="nav-item" href="buyer-reports.html"><span class="nav-icon"><img src="../assets/Group%2031.svg" alt=""></span>Reports</a>
           <a class="nav-item is-active" href="buyer-material-requests.html" aria-current="page"><span class="nav-icon mr-menu-icon"><img src="../assets/material-request.svg" alt=""></span>Material Request</a>
-        </nav>
-      </div>
-      <div class="sidebar-bottom">
+             <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               Attendance
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               Leave Request
+             </a>           </nav>
+        </div>
+
+        <div class="sidebar-bottom">
         <a class="nav-item" href="buyer-support.html"><span class="nav-icon"><img src="../assets/support.svg" alt=""></span>Support</a>
         <a class="nav-item" href="buyer-settings.html"><span class="nav-icon"><img src="../assets/settings.svg" alt=""></span>Settings</a>
         <div class="profile-mini">
           <span class="avatar avatar-gray" id="sidebarAvatar" aria-hidden="true">B</span>
-          <span class="profile-copy"><strong id="sidebarBuyerName">Buyer</strong><small id="sidebarBuyerEmail">Loading account…</small></span>
-          <button class="profile-exit" type="button" aria-label="Sign out" title="Sign out">→</button>
+          <span class="profile-copy"><strong id="sidebarBuyerName">Buyer</strong><small id="sidebarBuyerEmail">Loading accountâ€¦</small></span>
+          <button class="profile-exit" type="button" aria-label="Sign out" title="Sign out">â†’</button>
         </div>
       </div>
     </aside>
@@ -69,7 +78,7 @@
           <div class="mr-user">
             <button class="mr-bell" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button>
             <span class="mr-account-rule" aria-hidden="true"></span>
-            <span class="mr-user-label"><strong id="topbarBuyerName">Buyer</strong><small id="topbarBuyerEmail">Loading account…</small></span>
+            <span class="mr-user-label"><strong id="topbarBuyerName">Buyer</strong><small id="topbarBuyerEmail">Loading accountâ€¦</small></span>
             <span class="mr-user-avatar" id="topbarAvatar" aria-hidden="true">B</span>
           </div>
         </header>
@@ -108,7 +117,7 @@
         </div>
 
         <div class="mr-cards" id="materialCards" aria-label="Inventory material requests">
-          <p class="mr-loading">Loading sample request…</p>
+          <p class="mr-loading">Loading sample requestâ€¦</p>
         </div>
       </div>
     </main>
@@ -116,7 +125,7 @@
 
   <dialog class="mr-modal" id="rejectDialog" aria-labelledby="rejectDialogTitle">
     <form id="rejectForm">
-      <div class="mr-modal-head"><div><small>Inventory Request • Demo</small><h2 id="rejectDialogTitle">Reject Material Request</h2></div><button type="button" class="mr-close" data-close-dialog="rejectDialog" aria-label="Close">×</button></div>
+      <div class="mr-modal-head"><div><small>Inventory Request â€¢ Demo</small><h2 id="rejectDialogTitle">Reject Material Request</h2></div><button type="button" class="mr-close" data-close-dialog="rejectDialog" aria-label="Close">Ã—</button></div>
       <p id="rejectTarget" class="mr-modal-note"></p>
       <label class="mr-field" for="rejectReason">Reason for rejection <span aria-hidden="true">*</span></label>
       <textarea id="rejectReason" maxlength="400" required minlength="5" placeholder="For example: Insufficient request details or incorrect quantities"></textarea>
@@ -126,9 +135,9 @@
   </dialog>
 
   <dialog class="mr-modal" id="convertDialog" aria-labelledby="convertDialogTitle">
-    <div class="mr-modal-head"><div><small>Inventory → Procurement • Demo</small><h2 id="convertDialogTitle">Convert to Purchase Request</h2></div><button type="button" class="mr-close" data-close-dialog="convertDialog" aria-label="Close">×</button></div>
+    <div class="mr-modal-head"><div><small>Inventory â†’ Procurement â€¢ Demo</small><h2 id="convertDialogTitle">Convert to Purchase Request</h2></div><button type="button" class="mr-close" data-close-dialog="convertDialog" aria-label="Close">Ã—</button></div>
     <p class="mr-modal-note">This is what the Inventory request could look like as a Buyer Purchase Request.</p>
-    <dl class="mr-convert-summary"><div><dt>Request reference</dt><dd id="convertRequestNumber">—</dd></div><div><dt>Requested by</dt><dd id="convertRequester">—</dd></div><div><dt>New PR status</dt><dd>Draft preview only</dd></div></dl>
+    <dl class="mr-convert-summary"><div><dt>Request reference</dt><dd id="convertRequestNumber">â€”</dd></div><div><dt>Requested by</dt><dd id="convertRequester">â€”</dd></div><div><dt>New PR status</dt><dd>Draft preview only</dd></div></dl>
     <dl class="mr-convert-summary mr-inventory-metadata" id="convertInventoryDetails" aria-label="Original Inventory request details"></dl>
     <h3 class="mr-modal-subtitle">Material lines</h3>
     <div id="convertMaterials"></div>

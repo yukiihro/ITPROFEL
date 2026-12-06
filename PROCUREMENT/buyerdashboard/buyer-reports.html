@@ -44,15 +44,24 @@
   <span class="nav-icon"><img src="../assets/material-request.svg" alt=""></span>
   Material Request
 </a>
-        </nav>
-      </div>
-      <div class="sidebar-bottom">
+             <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               Attendance
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               Leave Request
+             </a>           </nav>
+        </div>
+
+        <div class="sidebar-bottom">
         <a class="nav-item" href="buyer-support.html"><span class="nav-icon"><img src="../assets/support.svg" alt=""></span>Support</a>
         <a class="nav-item" href="buyer-settings.html"><span class="nav-icon"><img src="../assets/settings.svg" alt=""></span>Settings</a>
         <div class="profile-mini">
           <span class="avatar avatar-gray" id="sideInitial" aria-hidden="true">B</span>
-          <span class="profile-copy"><strong id="sideName">Buyer</strong><small id="sideEmail">Loading…</small></span>
-          <button class="profile-exit" type="button" id="signOutButton" aria-label="Sign out (handled by HR)" title="Sign out handled by HR">↪</button>
+          <span class="profile-copy"><strong id="sideName">Buyer</strong><small id="sideEmail">Loadingâ€¦</small></span>
+          <button class="profile-exit" type="button" id="signOutButton" aria-label="Sign out (handled by HR)" title="Sign out handled by HR">â†ª</button>
         </div>
       </div>
     </aside>
@@ -61,19 +70,19 @@
       <div class="br-content">
         <header class="br-topbar">
           <div class="br-workspace"><span class="br-workspace-icon"><img src="../assets/Pro%204.svg" alt=""></span><span class="br-workspace-title"><small>UniProcur Workspace</small><strong>Reports</strong></span></div>
-          <div class="br-account"><button type="button" class="br-bell" id="notificationButton" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button><span class="br-divider"></span><span class="br-account-copy"><strong id="topName">Buyer</strong><small id="topEmail">Loading…</small></span><span class="br-avatar" id="topInitial">B</span></div>
+          <div class="br-account"><button type="button" class="br-bell" id="notificationButton" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button><span class="br-divider"></span><span class="br-account-copy"><strong id="topName">Buyer</strong><small id="topEmail">Loadingâ€¦</small></span><span class="br-avatar" id="topInitial">B</span></div>
         </header>
 
         <div class="br-toolbar">
           <div class="br-filters">
             <label for="reportYear" class="br-sr-only">Report year</label>
-            <select id="reportYear" class="br-year"><option value="">Loading…</option></select>
+            <select id="reportYear" class="br-year"><option value="">Loadingâ€¦</option></select>
             <div class="br-filter-wrap">
               <button type="button" class="br-filter-button" id="filterButton" aria-expanded="false" aria-controls="filterMenu"><img src="../assets/filter.svg" alt="">Filter</button>
               <div class="br-filter-menu" id="filterMenu" hidden>
                 <p>Reporting period</p>
                 <label for="reportQuarter">Quarter</label>
-                <select id="reportQuarter"><option value="0">Full year</option><option value="1">Q1 · Jan–Mar</option><option value="2">Q2 · Apr–Jun</option><option value="3">Q3 · Jul–Sep</option><option value="4">Q4 · Oct–Dec</option></select>
+                <select id="reportQuarter"><option value="0">Full year</option><option value="1">Q1 Â· Janâ€“Mar</option><option value="2">Q2 Â· Aprâ€“Jun</option><option value="3">Q3 Â· Julâ€“Sep</option><option value="4">Q4 Â· Octâ€“Dec</option></select>
                 <div class="br-filter-actions"><button type="button" id="resetFilter">Reset</button><button type="button" id="applyFilter">Apply</button></div>
               </div>
             </div>
@@ -84,20 +93,20 @@
         <p class="br-report-note" id="reportBasis">Showing real Buyer Purchase Order data. Approved PO value is not confirmed Finance spending.</p>
 
         <section class="br-kpis" aria-label="Buyer procurement summary">
-          <article class="br-kpi br-kpi-primary"><span>Total Approved PO Value</span><span class="br-kpi-arrow" aria-hidden="true">↗</span><strong id="totalSpend">—</strong><small id="totalSpendNote">Approved PO commitments</small></article>
-          <article class="br-kpi"><span>Avg. PO Value / Month</span><span class="br-kpi-arrow" aria-hidden="true">↗</span><strong id="avgSpend">—</strong><small id="avgSpendNote">Based on selected period</small></article>
-          <article class="br-kpi"><span>Top Supplier</span><span class="br-kpi-arrow" aria-hidden="true">↗</span><strong class="br-kpi-supplier" id="topSupplier">—</strong><small id="topSupplierNote">By approved PO value</small></article>
-          <article class="br-kpi"><span>Total POs Created</span><span class="br-kpi-arrow" aria-hidden="true">↗</span><strong id="totalPos">—</strong><small id="totalPosNote">Including drafts in selected period</small></article>
+          <article class="br-kpi br-kpi-primary"><span>Total Approved PO Value</span><span class="br-kpi-arrow" aria-hidden="true">â†—</span><strong id="totalSpend">â€”</strong><small id="totalSpendNote">Approved PO commitments</small></article>
+          <article class="br-kpi"><span>Avg. PO Value / Month</span><span class="br-kpi-arrow" aria-hidden="true">â†—</span><strong id="avgSpend">â€”</strong><small id="avgSpendNote">Based on selected period</small></article>
+          <article class="br-kpi"><span>Top Supplier</span><span class="br-kpi-arrow" aria-hidden="true">â†—</span><strong class="br-kpi-supplier" id="topSupplier">â€”</strong><small id="topSupplierNote">By approved PO value</small></article>
+          <article class="br-kpi"><span>Total POs Created</span><span class="br-kpi-arrow" aria-hidden="true">â†—</span><strong id="totalPos">â€”</strong><small id="totalPosNote">Including drafts in selected period</small></article>
         </section>
 
-        <section class="br-chart-panel" aria-labelledby="activityTitle"><div class="br-section-head"><h1 id="activityTitle">Monthly Purchase Activity</h1><span class="br-section-caption" id="activityYear">—</span></div><div class="br-linechart" id="activityChart" role="img" aria-label="Monthly approved Purchase Order values"><p class="br-empty">Loading activity…</p></div></section>
+        <section class="br-chart-panel" aria-labelledby="activityTitle"><div class="br-section-head"><h1 id="activityTitle">Monthly Purchase Activity</h1><span class="br-section-caption" id="activityYear">â€”</span></div><div class="br-linechart" id="activityChart" role="img" aria-label="Monthly approved Purchase Order values"><p class="br-empty">Loading activityâ€¦</p></div></section>
 
         <div class="br-dual-panels">
-          <section class="br-card" aria-labelledby="categoryTitle"><div class="br-section-head"><h2 id="categoryTitle">Spend by Category</h2></div><div class="br-category-row"><div id="categoryPie" class="br-pie" role="img" aria-label="Category breakdown by approved Purchase Order value"></div><div id="categoryLegend" class="br-pie-legend"><p class="br-empty">Loading…</p></div></div></section>
-          <section class="br-card" aria-labelledby="supplierTitle"><div class="br-section-head"><h2 id="supplierTitle">Top Suppliers by Spend</h2></div><div class="br-supplier-list" id="supplierList"><p class="br-empty">Loading suppliers…</p></div></section>
+          <section class="br-card" aria-labelledby="categoryTitle"><div class="br-section-head"><h2 id="categoryTitle">Spend by Category</h2></div><div class="br-category-row"><div id="categoryPie" class="br-pie" role="img" aria-label="Category breakdown by approved Purchase Order value"></div><div id="categoryLegend" class="br-pie-legend"><p class="br-empty">Loadingâ€¦</p></div></div></section>
+          <section class="br-card" aria-labelledby="supplierTitle"><div class="br-section-head"><h2 id="supplierTitle">Top Suppliers by Spend</h2></div><div class="br-supplier-list" id="supplierList"><p class="br-empty">Loading suppliersâ€¦</p></div></section>
         </div>
 
-        <section class="br-transactions br-card" aria-labelledby="recentTitle"><div class="br-section-head"><h2 id="recentTitle">Recent High-Value Transactions</h2><span class="br-section-caption">Approved Purchase Orders</span></div><div class="br-table-scroll"><table class="br-table"><thead><tr><th scope="col">Date</th><th scope="col">PO Number</th><th scope="col">Supplier</th><th scope="col">Items</th><th scope="col">Amount</th></tr></thead><tbody id="recentRows"><tr><td colspan="5" class="br-empty-cell">Loading transactions…</td></tr></tbody></table></div></section>
+        <section class="br-transactions br-card" aria-labelledby="recentTitle"><div class="br-section-head"><h2 id="recentTitle">Recent High-Value Transactions</h2><span class="br-section-caption">Approved Purchase Orders</span></div><div class="br-table-scroll"><table class="br-table"><thead><tr><th scope="col">Date</th><th scope="col">PO Number</th><th scope="col">Supplier</th><th scope="col">Items</th><th scope="col">Amount</th></tr></thead><tbody id="recentRows"><tr><td colspan="5" class="br-empty-cell">Loading transactionsâ€¦</td></tr></tbody></table></div></section>
       </div>
     </main>
   </div>

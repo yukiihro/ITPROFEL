@@ -56,9 +56,18 @@
   <img src="../assets/material-request.svg" alt="">
   Material Request
 </a>
-      </nav>
-    </div>
-    <div class="sidebar-bottom">
+             <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               Attendance
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               Leave Request
+             </a>           </nav>
+        </div>
+
+        <div class="sidebar-bottom">
       <div class="side-rule"></div>
     
 
@@ -76,8 +85,8 @@
       <div class="side-rule"></div>
       <div class="side-user">
         <span class="side-avatar" id="sidebarInitial">B</span>
-        <div class="side-user-copy"><strong id="sidebarName">Buyer</strong><small id="sidebarEmail">—</small></div>
-        <a class="side-arrow" href="buyer-dashboard.html" aria-label="Go to dashboard">→</a>
+        <div class="side-user-copy"><strong id="sidebarName">Buyer</strong><small id="sidebarEmail">â€”</small></div>
+        <a class="side-arrow" href="buyer-dashboard.html" aria-label="Go to dashboard">â†’</a>
       </div>
     </div>
   </aside>
@@ -92,26 +101,26 @@
         <div class="account-tools">
           <button class="bell-button" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button>
           <div class="topbar-divider"></div>
-          <div class="account-copy"><strong id="topName">Buyer</strong><small id="topEmail">—</small></div>
+          <div class="account-copy"><strong id="topName">Buyer</strong><small id="topEmail">â€”</small></div>
           <span class="account-avatar" id="topInitial" aria-hidden="true">B</span>
         </div>
       </header>
 
       <section class="stats-grid" aria-label="RFQ counts and status filters">
         <button type="button" class="stat-card selected" data-stat-filter="draft" aria-pressed="true">
-          <span class="stat-title">Draft</span><span class="stat-arrow" aria-hidden="true">↗</span>
+          <span class="stat-title">Draft</span><span class="stat-arrow" aria-hidden="true">â†—</span>
           <strong class="stat-count" id="countDraft">0</strong><small>Not Yet Sent</small>
         </button>
         <button type="button" class="stat-card" data-stat-filter="awaiting" aria-pressed="false">
-          <span class="stat-title">Awaiting Quote</span><span class="stat-arrow" aria-hidden="true">↗</span>
+          <span class="stat-title">Awaiting Quote</span><span class="stat-arrow" aria-hidden="true">â†—</span>
           <strong class="stat-count" id="countAwaiting">0</strong><small>Waiting for Replies</small>
         </button>
         <button type="button" class="stat-card" data-stat-filter="awarded" aria-pressed="false">
-          <span class="stat-title">Awarded</span><span class="stat-arrow" aria-hidden="true">↗</span>
+          <span class="stat-title">Awarded</span><span class="stat-arrow" aria-hidden="true">â†—</span>
           <strong class="stat-count" id="countAwarded">0</strong><small>Winner Selected</small>
         </button>
         <button type="button" class="stat-card" data-stat-filter="cancelled" aria-pressed="false">
-          <span class="stat-title">Cancelled</span><span class="stat-arrow" aria-hidden="true">↗</span>
+          <span class="stat-title">Cancelled</span><span class="stat-arrow" aria-hidden="true">â†—</span>
           <strong class="stat-count" id="countCancelled">0</strong><small>Withdrawn</small>
         </button>
       </section>

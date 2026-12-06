@@ -48,6 +48,10 @@ $isCustomer = $userRole === 'Customer';
                 <a class="section-nav <?= $current === 'inventory_stockout_approval.php' ? 'active' : '' ?>" href="inventory_stockout_approval.php"><span class="nav-icon">I</span><span>Request Stock from Inventory</span><span class="section-arrow">&rsaquo;</span></a>
                 <a class="section-nav <?= $current === 'inventory_delivery_approval.php' ? 'active' : '' ?>" href="inventory_delivery_approval.php"><span class="nav-icon">D</span><span>Inventory Delivery Approval</span><span class="section-arrow">&rsaquo;</span></a>
             <?php endif; ?>
+
+            <div class="nav-label">HR</div>
+            <a class="section-nav" href="../HR/selfservice.php?page=attendance"><span class="nav-icon">H</span><span>Attendance</span><span class="section-arrow">&rsaquo;</span></a>
+            <a class="section-nav" href="../HR/selfservice.php?page=leave"><span class="nav-icon">L</span><span>Leave Request</span><span class="section-arrow">&rsaquo;</span></a>
         </nav>
         <footer>
             <p style="text-align:center;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;font-weight:bold">DLSP 2026-2027</p>

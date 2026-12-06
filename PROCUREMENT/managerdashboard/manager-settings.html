@@ -36,7 +36,15 @@
           <a class="nav-item" href="manager-purchase-orders.html"><span class="nav-icon"><img src="../assets/Group%2034.svg" alt=""></span><span>Purchase Order</span></a>
           <a class="nav-item" href="manager-reports.html"><span class="nav-icon"><img src="../assets/Group%2031.svg" alt=""></span><span>Reports</span></a>
           <a class="nav-item" href="manager-audit-trail.html"><span class="nav-icon"><img src="../assets/Group%2035.svg" alt=""></span><span>Audit Trail</span></a>
-        </nav>
+                     <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               <span>Attendance</span>
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               <span>Leave Request</span>
+             </a>        </nav>
       </div>
       <div class="sidebar-rule" aria-hidden="true"></div>
       <div class="sidebar-bottom">
@@ -44,8 +52,8 @@
         <a class="nav-item is-active" href="manager-settings.html" aria-current="page"><span class="nav-icon"><img src="../assets/settings.svg" alt=""></span><span>Settings</span></a>
         <div class="profile-mini">
           <span class="profile-avatar" id="sidebarAvatar" aria-hidden="true">M</span>
-          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loading…</small></span>
-          <button class="signout-button" type="button" id="signOutButton" aria-label="Sign out (managed by HR)" title="Sign out managed by HR">↦</button>
+          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">Loadingâ€¦</small></span>
+          <button class="signout-button" type="button" id="signOutButton" aria-label="Sign out (managed by HR)" title="Sign out managed by HR">â†¦</button>
         </div>
       </div>
     </aside>
@@ -60,7 +68,7 @@
           <div class="topbar-account">
             <button class="notification-button" id="notificationButton" type="button" aria-label="Notifications"><img src="../assets/Group%2050.svg" alt=""></button>
             <span class="topbar-divider" aria-hidden="true"></span>
-            <span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loading…</small></span>
+            <span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">Loadingâ€¦</small></span>
             <span class="account-avatar" id="topbarAvatar">M</span>
           </div>
         </header>
@@ -80,15 +88,15 @@
             <div class="settings-profile-header">
               <span class="settings-profile-photo" id="profileAvatar" aria-label="Manager initials">M</span>
               <div class="settings-profile-summary">
-                <h2 id="profileName">Loading…</h2>
-                <p id="profileEmail">—</p>
+                <h2 id="profileName">Loadingâ€¦</h2>
+                <p id="profileEmail">â€”</p>
                 <span class="settings-photo-action" title="Managed by HR; no photo upload is available">Profile picture managed by HR</span>
               </div>
             </div>
             <form id="profileForm" class="settings-profile-form">
               <div class="settings-profile-fields">
-                <label class="settings-field"><span>Full name</span><input id="settingsFullName" type="text" readonly value="Loading…" autocomplete="name"></label>
-                <label class="settings-field"><span>Email Address</span><input id="settingsEmail" type="email" readonly value="Loading…" autocomplete="email"></label>
+                <label class="settings-field"><span>Full name</span><input id="settingsFullName" type="text" readonly value="Loadingâ€¦" autocomplete="name"></label>
+                <label class="settings-field"><span>Email Address</span><input id="settingsEmail" type="email" readonly value="Loadingâ€¦" autocomplete="email"></label>
                 <label class="settings-field"><span>Company / Department</span><input id="settingsDepartment" type="text" value="Procurement" readonly></label>
                 <label class="settings-field"><span>Role</span><input class="settings-role-field" type="text" value="Manager" readonly></label>
                 <label class="settings-field settings-contact-field"><span>Contact Number</span><input id="settingsContact" type="tel" placeholder="Not recorded" autocomplete="tel" maxlength="32" disabled><small>Only your contact number is editable here. HR manages your account credentials.</small></label>

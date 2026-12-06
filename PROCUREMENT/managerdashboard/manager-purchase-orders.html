@@ -65,7 +65,15 @@
   <span>Audit Trail</span>
 </a>
 
-        </nav>
+                     <div class="nav-label" style="margin-top:14px;">HR</div>
+             <a class="nav-item" href="../../HR/selfservice.php?page=attendance">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/></svg></span>
+               <span>Attendance</span>
+             </a>
+             <a class="nav-item" href="../../HR/selfservice.php?page=leave">
+               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m10 14 4 4M14 14l-4 4"/></svg></span>
+               <span>Leave Request</span>
+             </a>        </nav>
       </div>
       <div class="sidebar-rule" aria-hidden="true"></div>
       <div class="sidebar-bottom">
@@ -88,8 +96,8 @@
 
         <div class="profile-mini">
           <span class="profile-avatar" id="sidebarAvatar" aria-hidden="true">M</span>
-          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">—</small></span>
-          <button class="signout-button" type="button" data-coming-soon="Sign out" aria-label="Sign out" title="Sign out">↦</button>
+          <span class="profile-copy"><strong id="sidebarManagerName">Manager</strong><small id="sidebarManagerEmail">â€”</small></span>
+          <button class="signout-button" type="button" data-coming-soon="Sign out" aria-label="Sign out" title="Sign out">â†¦</button>
         </div>
       </div>
     </aside>
@@ -103,7 +111,7 @@
         <div class="topbar-account">
           <button class="notification-button" type="button" data-coming-soon="Notifications" aria-label="Notifications"><img src="../assets/Group 50.svg" alt=""></button>
           <span class="topbar-divider" aria-hidden="true"></span>
-          <span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">—</small></span>
+          <span class="account-copy"><strong id="topbarManagerName">Manager</strong><small id="topbarManagerEmail">â€”</small></span>
           <span class="account-avatar" id="topbarAvatar" aria-hidden="true">M</span>
         </div>
       </header>
@@ -129,7 +137,7 @@
               <div class="filter-actions"><button type="button" class="filter-reset" id="resetPoFilters">Reset</button><button type="button" class="filter-apply" id="applyPoFilters">Apply Filter</button></div>
             </div>
           </div>
-          <button id="exportPoCsv" class="po-export-button" type="button" aria-label="Export current purchase order search results to CSV"><span aria-hidden="true">⇩</span> Export</button>
+          <button id="exportPoCsv" class="po-export-button" type="button" aria-label="Export current purchase order search results to CSV"><span aria-hidden="true">â‡©</span> Export</button>
         </div>
 
         <div class="po-table-scroll">
@@ -153,7 +161,7 @@
 
       <section class="po-recent" aria-labelledby="recentPoHeading">
         <h2 id="recentPoHeading">Recent Purchase Orders</h2>
-        <p class="po-recent-subtitle">PO number · Supplier · Date · Status</p>
+        <p class="po-recent-subtitle">PO number Â· Supplier Â· Date Â· Status</p>
         <div id="recentPoList" class="po-recent-list"><p class="po-recent-empty">Loading recent Purchase Orders...</p></div>
       </section>
       <p id="poPageError" class="page-error" role="alert" hidden></p>
@@ -162,9 +170,9 @@
 
   <!-- Read-only preview: approve/reject actions will be implemented in the next stage. -->
   <dialog class="po-detail-dialog" id="poDetailDialog" aria-labelledby="detailTitle">
-    <div class="po-detail-header"><div><small>Purchase Order Details</small><h2 id="detailTitle">Loading...</h2></div><button type="button" id="closePoDetail" class="po-detail-close" aria-label="Close details">×</button></div>
+    <div class="po-detail-header"><div><small>Purchase Order Details</small><h2 id="detailTitle">Loading...</h2></div><button type="button" id="closePoDetail" class="po-detail-close" aria-label="Close details">Ã—</button></div>
     <div id="poDetailContent"></div>
-    <div class="po-dialog-footer"><span>Read-only preview · Manager approval actions will be added next.</span><button type="button" id="closePoFooter" class="po-close-button">Close</button></div>
+    <div class="po-dialog-footer"><span>Read-only preview Â· Manager approval actions will be added next.</span><button type="button" id="closePoFooter" class="po-close-button">Close</button></div>
   </dialog>
   <div id="poToast" class="toast" role="status" aria-live="polite"></div>
   <script src="../assets/uniprocur-manager-profile-display.js?v=1" defer></script>
